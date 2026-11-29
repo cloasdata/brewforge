@@ -106,6 +106,7 @@ curl -fsSL https://get.docker.com | sudo sh
 
 # Allow your user to run docker without sudo (optional if non-root)
 sudo usermod -aG docker $USER
+newgrp docker
 ```
 
 Configure the firewall (UFW):
@@ -275,6 +276,8 @@ Both scripts automatically create the Python virtual environment, install backen
 | Symptom | Fix |
 | :--- | :--- |
 | **Caddy fails to get TLS certificate** | Verify your DNS `A` record matches the VPS IP (`dig +short brew.yourdomain.com`) and ports `80`/`443` are open in both UFW and your VPS provider's cloud firewall. |
+| **Domain contains umlauts / non-ASCII characters (IDN)** | Use the Punycode form (`xn--...`) for `BREWFORGE_DOMAIN` and your DNS `A` record. `./deploy.sh vps` automatically converts IDN domains (e.g. `hirtabräu.example.de`) to Punycode. |
+| **`permission denied` on `/var/run/docker.sock`** | Run `sudo usermod -aG docker $USER && newgrp docker` (or log out and back in). `./deploy.sh` also falls back to `sudo docker` automatically. |
 | **QR codes point to `localhost` instead of domain/LAN IP** | Set `BREWFORGE_PUBLIC_BASE_URL=https://brew.yourdomain.com` (or `http://<LAN-IP>:8000`) in `.env` and restart with `docker compose up -d`. |
 | **PWA install button does not appear** | Browsers require **HTTPS** (or `localhost`) for PWA installation. Use the Caddy VPS setup or a local HTTPS reverse proxy (e.g. Tailscale Serve / Caddy) on LAN. |
 | **MCP endpoint returns `403 Forbidden`** | By design, MCP is disabled until explicitly enabled under **Settings → Optional Modules → MCP Interface**. |
