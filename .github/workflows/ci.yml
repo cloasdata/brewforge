@@ -66,8 +66,10 @@ jobs:
 
           # Verify SPA serves inline HTML (not Content-Disposition: attachment) and static logo
           HEADERS="$(curl -fsSI http://127.0.0.1:8000/)"
+          echo "$HEADERS"
           echo "$HEADERS" | grep -iq 'content-type: text/html'
           echo "$HEADERS" | grep -iq 'content-disposition: inline'
+          curl -fsS http://127.0.0.1:8000/ | grep -q 'BrewForge'
           curl -fsSI http://127.0.0.1:8000/brewforge-logo.jpg | grep -iq 'content-type: image/jpeg'
           curl -fsS http://127.0.0.1:8000/api/dashboard | grep -q '"current_year_brewed_liters"'
 

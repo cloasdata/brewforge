@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from litestar import Litestar, Request, get
+from litestar import HttpMethod, Litestar, Request, route
 from litestar.config.cors import CORSConfig
 from litestar.di import Provide
 from litestar.exceptions import NotAuthorizedException, NotFoundException
@@ -51,18 +51,18 @@ def _is_protected_path(path: str) -> bool:
 
 
 _STATIC_MIME_TYPES: dict[str, str] = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".mjs": "application/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
+    ".html": "text/html",
+    ".js": "application/javascript",
+    ".mjs": "application/javascript",
+    ".css": "text/css",
     ".svg": "image/svg+xml",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
     ".webp": "image/webp",
     ".ico": "image/x-icon",
-    ".json": "application/json; charset=utf-8",
-    ".webmanifest": "application/manifest+json; charset=utf-8",
+    ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
     ".woff2": "font/woff2",
 }
 
@@ -71,7 +71,11 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
     root = static_dir.resolve()
     index_html = root / "index.html"
 
-    @get(["/", "/{path:path}"], include_in_schema=False)
+    @route(
+        ["/", "/{path:path}"],
+        http_method=[HttpMethod.GET, HttpMethod.HEAD],
+        include_in_schema=False,
+    )
     async def serve_spa(path: str = "") -> File:
         clean_path = path.lstrip("/")
         if clean_path == "api" or clean_path.startswith(("api/", "mcp", "schema")):
@@ -87,7 +91,7 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
                 )
         return File(
             path=index_html,
-            media_type="text/html; charset=utf-8",
+            media_type="text/html",
             content_disposition_type="inline",
         )
 
