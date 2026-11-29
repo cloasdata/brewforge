@@ -198,20 +198,33 @@ ensure_docker() {
 
 active_compose_file() {
   if [ -f "$ENV_FILE" ] && grep -qE '^BREWFORGE_DOMAIN=.+' "$ENV_FILE"; then
-    echo "docker-compose.prod.yml"
+    if grep -qE '^BREWFORGE_PROXY_NETWORK=.+' "$ENV_FILE"; then
+      echo "docker-compose.proxy.yml"
+    else
+      echo "docker-compose.prod.yml"
+    fi
   else
     echo "docker-compose.yml"
+  fi
+}
+
+ensure_proxy_network() {
+  local proxy_net
+  proxy_net="$(grep -E '^BREWFORGE_PROXY_NETWORK=' "$ENV_FILE" | head -n 1 | cut -d'=' -f2- | tr -d '[:space:]')"
+  [ -n "$proxy_net" ] || return 0
+  if ! "${DOCKER_CMD[@]}" network inspect "$proxy_net" >/dev/null 2>&1; then
+    error "External proxy Docker network '${proxy_net}' (from BREWFORGE_PROXY_NETWORK in .env) does not exist. Check 'docker network ls'."
   fi
 }
 
 cmd_vps() {
   pull_latest_repo false
   ensure_docker
-  info "Starting BrewForge Production VPS Setup (PostgreSQL 16 + Caddy Automatic HTTPS)"
+  info "Starting BrewForge Production VPS Setup (PostgreSQL 16 + HTTPS)"
 
   local domain="" display_domain=""
   if [ ! -f "$ENV_FILE" ] || ! grep -qE '^BREWFORGE_DOMAIN=.+' "$ENV_FILE"; then
-    local raw_domain cleaned_domain secret_key pg_pass
+    local raw_domain cleaned_domain proxy_net secret_key pg_pass
     read -r -p "Enter your domain (e.g. brew.yourdomain.com): " raw_domain
     cleaned_domain="$(strip_domain_url "$raw_domain")"
     [ -n "$cleaned_domain" ] || error "Domain cannot be empty."
@@ -224,6 +237,9 @@ cmd_vps() {
       info "Converted IDN domain '${cleaned_domain}' to Punycode '${domain}' for TLS, CORS, and QR compatibility."
     fi
 
+    read -r -p "Existing reverse-proxy Docker network (leave empty to use bundled Caddy on 80/443): " proxy_net
+    proxy_net="$(printf '%s' "$proxy_net" | tr -d '[:space:]')"
+
     secret_key="$(random_hex 32)"
     pg_pass="$(random_hex 24)"
 
@@ -233,6 +249,9 @@ BREWFORGE_DOMAIN=${domain}
 BREWFORGE_SECRET_KEY=${secret_key}
 POSTGRES_PASSWORD=${pg_pass}
 EOF
+    if [ -n "$proxy_net" ]; then
+      printf 'BREWFORGE_PROXY_NETWORK=%s\n' "$proxy_net" >> "$ENV_FILE"
+    fi
     chmod 600 "$ENV_FILE"
     ok "Created secure .env (chmod 600) with random secrets."
   else
@@ -255,7 +274,12 @@ EOF
     fi
   fi
 
-  if command -v ufw >/dev/null 2>&1; then
+  local compose_file
+  compose_file="$(active_compose_file)"
+
+  if [ "$compose_file" = "docker-compose.proxy.yml" ]; then
+    ensure_proxy_network
+  elif command -v ufw >/dev/null 2>&1; then
     if sudo ufw status 2>/dev/null | grep -qi "inactive"; then
       read -r -p "Configure UFW firewall (allow SSH, 80, 443)? [y/N] " fw
       if [[ "${fw:-N}" =~ ^[Yy]$ ]]; then
@@ -269,8 +293,8 @@ EOF
     fi
   fi
 
-  info "Building and starting production containers..."
-  "${DOCKER_CMD[@]}" compose -f docker-compose.prod.yml up -d --build
+  info "Building and starting production containers (${compose_file})..."
+  "${DOCKER_CMD[@]}" compose -f "$compose_file" up -d --build --remove-orphans
 
   domain="$(grep -E '^BREWFORGE_DOMAIN=' "$ENV_FILE" | head -n 1 | cut -d'=' -f2-)"
   ok "BrewForge VPS stack is up!"
@@ -278,6 +302,11 @@ EOF
   echo "  URL          : https://${domain}"
   if [ -n "$display_domain" ]; then
     echo "  IDN URL      : https://${display_domain}"
+  fi
+  if [ "$compose_file" = "docker-compose.proxy.yml" ]; then
+    local proxy_net_val
+    proxy_net_val="$(grep -E '^BREWFORGE_PROXY_NETWORK=' "$ENV_FILE" | head -n 1 | cut -d'=' -f2-)"
+    echo "  Proxy mode   : external network '${proxy_net_val}' (upstream: brewforge:8000)"
   fi
   echo "  Health check : https://${domain}/api/health"
   echo "  Update later : ./deploy.sh update"
@@ -333,8 +362,11 @@ cmd_update() {
   ensure_docker
   local compose_file
   compose_file="$(active_compose_file)"
+  if [ "$compose_file" = "docker-compose.proxy.yml" ]; then
+    ensure_proxy_network
+  fi
   info "Rebuilding stack (${compose_file})..."
-  "${DOCKER_CMD[@]}" compose -f "$compose_file" up -d --build
+  "${DOCKER_CMD[@]}" compose -f "$compose_file" up -d --build --remove-orphans
   ok "BrewForge updated cleanly."
 }
 
@@ -345,10 +377,10 @@ cmd_backup() {
   ts="$(date +%Y-%m-%d_%H%M)"
   compose_file="$(active_compose_file)"
 
-  if [ "$compose_file" = "docker-compose.prod.yml" ]; then
+  if [ "$compose_file" = "docker-compose.prod.yml" ] || [ "$compose_file" = "docker-compose.proxy.yml" ]; then
     local out="$BACKUP_DIR/brewforge_pg_${ts}.sql.gz"
     info "Dumping PostgreSQL database to ${out}..."
-    "${DOCKER_CMD[@]}" compose -f docker-compose.prod.yml exec -T postgres \
+    "${DOCKER_CMD[@]}" compose -f "$compose_file" exec -T postgres \
       pg_dump -U brewforge brewforge | gzip > "$out"
     ok "Backup saved: ${out}"
   else

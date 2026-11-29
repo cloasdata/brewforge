@@ -181,6 +181,15 @@ docker compose -f docker-compose.prod.yml logs -f caddy brewforge
 
 Within ~30 seconds, Caddy automatically obtains a TLS certificate from Let's Encrypt. Open **`https://brew.yourdomain.com`** in your browser and complete the initial admin account setup.
 
+> **Already running Caddy, Nginx, or Traefik on ports 80/443?**  
+> Add `BREWFORGE_PROXY_NETWORK=<your_proxy_docker_network>` (e.g. `BREWFORGE_PROXY_NETWORK=matrix_default`) to `/opt/brewforge/.env`. `./deploy.sh vps`, `update`, `backup`, `logs`, and `status` will then automatically use `docker-compose.proxy.yml` (omitting the bundled Caddy container, preserving the same PostgreSQL volumes, and exposing `brewforge:8000` on that Docker network). In your existing Caddyfile, add:
+> ```caddyfile
+> brew.yourdomain.com {
+>     encode zstd gzip
+>     reverse_proxy brewforge:8000
+> }
+> ```
+
 ### 2.5 Updating BrewForge on the VPS (from GitHub)
 
 Whenever you push new commits to GitHub, updating your VPS takes two commands:
@@ -276,6 +285,7 @@ Both scripts automatically create the Python virtual environment, install backen
 | Symptom | Fix |
 | :--- | :--- |
 | **Caddy fails to get TLS certificate** | Verify your DNS `A` record matches the VPS IP (`dig +short brew.yourdomain.com`) and ports `80`/`443` are open in both UFW and your VPS provider's cloud firewall. |
+| **`Bind for 0.0.0.0:80 failed: port is already allocated`** | Another reverse proxy already uses ports `80`/`443`. Set `BREWFORGE_PROXY_NETWORK=<proxy_docker_network>` in `.env` so `./deploy.sh` uses `docker-compose.proxy.yml` without the bundled Caddy container, and forward your domain to `brewforge:8000`. |
 | **Domain contains umlauts / non-ASCII characters (IDN)** | Use the Punycode form (`xn--...`) for `BREWFORGE_DOMAIN` and your DNS `A` record. `./deploy.sh vps` automatically converts IDN domains (e.g. `hirtabräu.example.de`) to Punycode. |
 | **`permission denied` on `/var/run/docker.sock`** | Run `sudo usermod -aG docker $USER && newgrp docker` (or log out and back in). `./deploy.sh` also falls back to `sudo docker` automatically. |
 | **QR codes point to `localhost` instead of domain/LAN IP** | Set `BREWFORGE_PUBLIC_BASE_URL=https://brew.yourdomain.com` (or `http://<LAN-IP>:8000`) in `.env` and restart with `docker compose up -d`. |
