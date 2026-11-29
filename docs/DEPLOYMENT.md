@@ -11,7 +11,7 @@ This guide walks you step-by-step through:
 
 | Goal | Linux / macOS (`deploy.sh`) | Windows PowerShell (`deploy.ps1`) |
 | :--- | :--- | :--- |
-| **Push to GitHub** | `git push origin main` | `.\deploy.ps1 -Mode push -RepoUrl "https://github.com/<user>/brewforge.git"` |
+| **Push to GitHub** | `git push origin main` | `.\deploy.ps1 -Mode push -RepoUrl "https://github.com/cloasdata/brewforge.git"` |
 | **Deploy to Linux VPS (HTTPS)** | `./deploy.sh vps` | *(run on VPS via SSH)* |
 | **Deploy locally (Docker + LAN QR)** | `./deploy.sh local` | `.\deploy.ps1 -Mode local` |
 | **Pull & rebuild update** | `./deploy.sh update` | `.\deploy.ps1 -Mode update` |
@@ -55,12 +55,11 @@ git commit -m "Initial release of BrewForge"
 4. Click **Create repository**, then link and push:
 
 ```bash
-# Replace <YOUR_USERNAME> with your GitHub username
-git remote add origin https://github.com/<YOUR_USERNAME>/brewforge.git
+git remote add origin https://github.com/cloasdata/brewforge.git
 git push -u origin main
 ```
 
-> **Tip (SSH instead of HTTPS):** If you use SSH keys with GitHub, use `git@github.com:<YOUR_USERNAME>/brewforge.git` as your remote URL.
+> **Tip (SSH instead of HTTPS):** If you use SSH keys with GitHub, use `git@github.com:cloasdata/brewforge.git` as your remote URL.
 
 Once pushed, the included **GitHub Actions CI workflow** (`.github/workflows/ci.yml`) automatically runs `ruff`, `pytest`, `tsc -b`, and `vite build` on every push and pull request.
 
@@ -126,7 +125,7 @@ For a **public** repository:
 ```bash
 sudo mkdir -p /opt/brewforge
 sudo chown $USER:$USER /opt/brewforge
-git clone https://github.com/<YOUR_USERNAME>/brewforge.git /opt/brewforge
+git clone https://github.com/cloasdata/brewforge.git /opt/brewforge
 cd /opt/brewforge
 ```
 
@@ -140,7 +139,7 @@ cat ~/.ssh/brewforge_deploy.pub
 Add that public key under **GitHub → Repository → Settings → Deploy keys → Add deploy key** (read-only is sufficient), then clone using:
 
 ```bash
-GIT_SSH_COMMAND="ssh -i ~/.ssh/brewforge_deploy" git clone git@github.com:<YOUR_USERNAME>/brewforge.git /opt/brewforge
+GIT_SSH_COMMAND="ssh -i ~/.ssh/brewforge_deploy" git clone git@github.com:cloasdata/brewforge.git /opt/brewforge
 cd /opt/brewforge
 git config core.sshCommand "ssh -i ~/.ssh/brewforge_deploy"
 ```
@@ -226,7 +225,7 @@ If you prefer running BrewForge on your own PC, NAS, or Raspberry Pi inside your
 ### Option A: Local Docker (Single Container + SQLite — Recommended)
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/brewforge.git
+git clone https://github.com/cloasdata/brewforge.git
 cd brewforge
 ```
 

@@ -5,7 +5,7 @@
     Simplifies local Docker deployment, backups, updates, and clean GitHub pushes.
 .EXAMPLE
     .\deploy.ps1 -Mode local
-    .\deploy.ps1 -Mode push -RepoUrl "https://github.com/<user>/brewforge.git"
+    .\deploy.ps1 -Mode push -RepoUrl "https://github.com/cloasdata/brewforge.git"
     .\deploy.ps1 -Mode update
     .\deploy.ps1 -Mode backup
 #>
@@ -119,7 +119,7 @@ switch ($Mode) {
             git push -u origin main
             Write-Host "Pushed cleanly to GitHub (origin/main)." -ForegroundColor Green
         } else {
-            Write-Host "No 'origin' remote configured yet. Re-run with: .\deploy.ps1 -Mode push -RepoUrl https://github.com/<user>/brewforge.git" -ForegroundColor Yellow
+            Write-Host "No 'origin' remote configured yet. Re-run with: .\deploy.ps1 -Mode push -RepoUrl https://github.com/cloasdata/brewforge.git" -ForegroundColor Yellow
         }
     }
 }

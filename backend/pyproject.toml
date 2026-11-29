@@ -18,6 +18,11 @@ dependencies = [
     "greenlet>=3.1.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/cloasdata/brewforge"
+Repository = "https://github.com/cloasdata/brewforge"
+Issues = "https://github.com/cloasdata/brewforge/issues"
+
 [project.optional-dependencies]
 postgres = ["asyncpg>=0.30.0"]
 mysql = ["aiomysql>=0.2.0"]

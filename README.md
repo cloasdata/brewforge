@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/cloasdata/brewforge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cloasdata/brewforge/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181b?style=flat-square" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/backend-Litestar%20%2B%20SQLAlchemy%202.0-18181b?style=flat-square" alt="Litestar + SQLAlchemy" />
@@ -96,7 +97,7 @@ Most modern brewery platforms (such as commercial SaaS ERPs like BrewerSync) foc
 ### Option 1: Single-Container Docker (Fastest — Local / Home Server)
 
 ```bash
-git clone https://github.com/<your-username>/brewforge.git
+git clone https://github.com/cloasdata/brewforge.git
 cd brewforge
 ./deploy.sh local          # Linux / macOS  (Windows: .\deploy.ps1 -Mode local)
 ```
@@ -109,7 +110,7 @@ Open **http://localhost:8000** in your browser. On first visit, create your admi
 2. Clone the repository on your VPS and run the guided installer:
 
 ```bash
-git clone https://github.com/<your-username>/brewforge.git /opt/brewforge
+git clone https://github.com/cloasdata/brewforge.git /opt/brewforge
 cd /opt/brewforge
 chmod +x deploy.sh
 ./deploy.sh vps
