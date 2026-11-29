@@ -1,0 +1,381 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * BrewForge Multi-Palette Design System
+ * 5 selectable color schemes (Default: 5 = "mono" Stainless Monochrome):
+ *   mono     = Stainless Monochrome (Default)
+ *   copper   = Graphite & Copper
+ *   nordic   = Steel Blue & Malt Gold
+ *   bordeaux = Bordeaux & Slate
+ *   sage     = Sage & Limestone
+ */
+
+@theme {
+  /* Default palette: Stainless Monochrome (Default) */
+  --color-amber-50: #f4f4f5;
+  --color-amber-100: #e4e4e7;
+  --color-amber-200: #d4d4d8;
+  --color-amber-300: #a1a1aa;
+  --color-amber-400: #71717a;
+  --color-amber-500: #52525b;
+  --color-amber-600: #27272a;
+  --color-amber-700: #18181b;
+  --color-amber-800: #18181b;
+  --color-amber-900: #09090b;
+  --color-amber-950: #09090b;
+
+  --color-stone-50: #fafafa;
+  --color-stone-100: #f4f4f5;
+  --color-stone-200: #e4e4e7;
+  --color-stone-300: #d4d4d8;
+  --color-stone-400: #a1a1aa;
+  --color-stone-500: #71717a;
+  --color-stone-600: #52525b;
+  --color-stone-700: #3f3f46;
+  --color-stone-800: #27272a;
+  --color-stone-900: #161618;
+  --color-stone-950: #09090b;
+}
+
+/* ============================================================================
+ * 5. STAINLESS MONOCHROME (Default)
+ * ========================================================================== */
+:root,
+html[data-palette="mono"] {
+  --bf-primary: #18181b;
+  --bf-primary-hover: #27272a;
+  --bf-primary-fg: #ffffff;
+  --bf-accent: #d97706;
+
+  --bf-sidebar-bg: #ffffff;
+  --bf-sidebar-border: #e4e4e7;
+  --bf-sidebar-text: #18181b;
+  --bf-sidebar-muted: #71717a;
+  --bf-sidebar-hover: #f4f4f5;
+  --bf-sidebar-active-bg: #18181b;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #f4f4f5;
+
+  --bf-banner-bg: #18181b;
+  --bf-banner-fg: #ffffff;
+  --bf-banner-accent: #fbbf24;
+  --bf-chart-bar: #27272a;
+  --bf-chart-target: #d4d4d8;
+}
+
+html.dark,
+html.dark[data-palette="mono"] {
+  --color-amber-300: #e4e4e7;
+  --color-amber-400: #d4d4d8;
+  --color-amber-500: #a1a1aa;
+  --color-amber-600: #3f3f46;
+  --color-amber-700: #52525b;
+  --color-amber-950: #1f1f23;
+
+  --bf-primary: #f4f4f5;
+  --bf-primary-hover: #e4e4e7;
+  --bf-primary-fg: #09090b;
+  --bf-accent: #fbbf24;
+
+  --bf-sidebar-bg: #09090b;
+  --bf-sidebar-border: #27272a;
+  --bf-sidebar-text: #f4f4f5;
+  --bf-sidebar-muted: #a1a1aa;
+  --bf-sidebar-hover: #18181b;
+  --bf-sidebar-active-bg: #f4f4f5;
+  --bf-sidebar-active-fg: #09090b;
+  --bf-sidebar-card: #161618;
+
+  --bf-banner-bg: #161618;
+  --bf-banner-fg: #fafafa;
+  --bf-banner-accent: #fbbf24;
+  --bf-chart-bar: #e4e4e7;
+  --bf-chart-target: #3f3f46;
+}
+
+/* ============================================================================
+ * 1. GRAPHITE & COPPER
+ * ========================================================================== */
+html[data-palette="copper"] {
+  --color-amber-50: #fdf4ed;
+  --color-amber-100: #fae4d2;
+  --color-amber-200: #f4c5a3;
+  --color-amber-300: #ea9f6b;
+  --color-amber-400: #dc7b3c;
+  --color-amber-500: #c86529;
+  --color-amber-600: #b85c29;
+  --color-amber-700: #96471e;
+  --color-amber-800: #783a1b;
+  --color-amber-900: #623118;
+  --color-amber-950: #351709;
+
+  --color-stone-50: #f6f5f2;
+  --color-stone-100: #eceae4;
+  --color-stone-200: #dedbd3;
+  --color-stone-300: #c8c4b9;
+  --color-stone-400: #959086;
+  --color-stone-500: #6e6a62;
+  --color-stone-600: #524f49;
+  --color-stone-700: #3a3834;
+  --color-stone-800: #242322;
+  --color-stone-900: #161618;
+  --color-stone-950: #0c0c0e;
+
+  --bf-primary: #b85c29;
+  --bf-primary-hover: #9c4b20;
+  --bf-primary-fg: #ffffff;
+  --bf-accent: #c86529;
+
+  --bf-sidebar-bg: #18181b;
+  --bf-sidebar-border: #27272a;
+  --bf-sidebar-text: #f4f4f5;
+  --bf-sidebar-muted: #a1a1aa;
+  --bf-sidebar-hover: #27272a;
+  --bf-sidebar-active-bg: #b85c29;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #121215;
+
+  --bf-banner-bg: #18181b;
+  --bf-banner-fg: #ffffff;
+  --bf-banner-accent: #ea9f6b;
+  --bf-chart-bar: #b85c29;
+  --bf-chart-target: #d6d3cc;
+}
+
+html.dark[data-palette="copper"] {
+  --bf-primary: #c76832;
+  --bf-primary-hover: #dc7b3c;
+  --bf-primary-fg: #ffffff;
+  --bf-sidebar-bg: #111114;
+  --bf-sidebar-active-bg: #c76832;
+  --bf-chart-bar: #dc7b3c;
+  --bf-chart-target: #3a3834;
+}
+
+/* ============================================================================
+ * 2. STEEL BLUE & MALT GOLD
+ * ========================================================================== */
+html[data-palette="nordic"] {
+  --color-amber-50: #eff6ff;
+  --color-amber-100: #dbeafe;
+  --color-amber-200: #bfdbfe;
+  --color-amber-300: #93c5fd;
+  --color-amber-400: #60a5fa;
+  --color-amber-500: #3b82f6;
+  --color-amber-600: #2563eb;
+  --color-amber-700: #1d4ed8;
+  --color-amber-800: #1e40af;
+  --color-amber-900: #1e3a8a;
+  --color-amber-950: #172554;
+
+  --color-stone-50: #f4f6fa;
+  --color-stone-100: #e8edf5;
+  --color-stone-200: #d8e0ec;
+  --color-stone-300: #bdc8da;
+  --color-stone-400: #8d9db5;
+  --color-stone-500: #64748b;
+  --color-stone-600: #475569;
+  --color-stone-700: #334155;
+  --color-stone-800: #1e293b;
+  --color-stone-900: #111b2e;
+  --color-stone-950: #0b1120;
+
+  --bf-primary: #2563eb;
+  --bf-primary-hover: #1d4ed8;
+  --bf-primary-fg: #ffffff;
+  --bf-accent: #d49b27;
+
+  --bf-sidebar-bg: #0f172a;
+  --bf-sidebar-border: #1e293b;
+  --bf-sidebar-text: #f1f5f9;
+  --bf-sidebar-muted: #94a3b8;
+  --bf-sidebar-hover: #1e293b;
+  --bf-sidebar-active-bg: #2563eb;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #090f1d;
+
+  --bf-banner-bg: #0f172a;
+  --bf-banner-fg: #ffffff;
+  --bf-banner-accent: #f3c75f;
+  --bf-chart-bar: #2563eb;
+  --bf-chart-target: #cbd5e1;
+}
+
+html.dark[data-palette="nordic"] {
+  --bf-primary: #3b82f6;
+  --bf-primary-hover: #60a5fa;
+  --bf-primary-fg: #ffffff;
+  --bf-sidebar-bg: #090f1d;
+  --bf-sidebar-active-bg: #3b82f6;
+  --bf-chart-bar: #60a5fa;
+  --bf-chart-target: #334155;
+}
+
+/* ============================================================================
+ * 3. BORDEAUX & SLATE
+ * ========================================================================== */
+html[data-palette="bordeaux"] {
+  --color-amber-50: #fff1f2;
+  --color-amber-100: #ffe4e6;
+  --color-amber-200: #fecdd3;
+  --color-amber-300: #fda4af;
+  --color-amber-400: #fb7185;
+  --color-amber-500: #e11d48;
+  --color-amber-600: #9f1239;
+  --color-amber-700: #881337;
+  --color-amber-800: #73102f;
+  --color-amber-900: #5d0d27;
+  --color-amber-950: #3b0718;
+
+  --color-stone-50: #f8f6f6;
+  --color-stone-100: #efeaea;
+  --color-stone-200: #e2dada;
+  --color-stone-300: #cbc0c2;
+  --color-stone-400: #9d9093;
+  --color-stone-500: #75686b;
+  --color-stone-600: #574c4f;
+  --color-stone-700: #3e3538;
+  --color-stone-800: #292024;
+  --color-stone-900: #1a1215;
+  --color-stone-950: #0f0a0c;
+
+  --bf-primary: #9f1239;
+  --bf-primary-hover: #881337;
+  --bf-primary-fg: #ffffff;
+  --bf-accent: #be123c;
+
+  --bf-sidebar-bg: #23151a;
+  --bf-sidebar-border: #3a232b;
+  --bf-sidebar-text: #faf7f8;
+  --bf-sidebar-muted: #c8b2b9;
+  --bf-sidebar-hover: #341f26;
+  --bf-sidebar-active-bg: #9f1239;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #180e12;
+
+  --bf-banner-bg: #23151a;
+  --bf-banner-fg: #ffffff;
+  --bf-banner-accent: #fda4af;
+  --bf-chart-bar: #9f1239;
+  --bf-chart-target: #d6cfd2;
+}
+
+html.dark[data-palette="bordeaux"] {
+  --bf-primary: #be123c;
+  --bf-primary-hover: #e11d48;
+  --bf-primary-fg: #ffffff;
+  --bf-sidebar-bg: #140c0f;
+  --bf-sidebar-active-bg: #be123c;
+  --bf-chart-bar: #fb7185;
+  --bf-chart-target: #3e3538;
+}
+
+/* ============================================================================
+ * 4. SAGE & LIMESTONE
+ * ========================================================================== */
+html[data-palette="sage"] {
+  --color-amber-50: #f2f6f2;
+  --color-amber-100: #e1ebe2;
+  --color-amber-200: #c4dac6;
+  --color-amber-300: #9bc19f;
+  --color-amber-400: #72a377;
+  --color-amber-500: #56835b;
+  --color-amber-600: #4a6b4e;
+  --color-amber-700: #3c573f;
+  --color-amber-800: #314634;
+  --color-amber-900: #28392b;
+  --color-amber-950: #152117;
+
+  --color-stone-50: #f8f7f3;
+  --color-stone-100: #efede6;
+  --color-stone-200: #e2dfd6;
+  --color-stone-300: #cbc7bb;
+  --color-stone-400: #9a9688;
+  --color-stone-500: #706d62;
+  --color-stone-600: #535148;
+  --color-stone-700: #3a3a34;
+  --color-stone-800: #232723;
+  --color-stone-900: #151a16;
+  --color-stone-950: #0c0f0d;
+
+  --bf-primary: #4a6b4e;
+  --bf-primary-hover: #3c573f;
+  --bf-primary-fg: #ffffff;
+  --bf-accent: #b5692d;
+
+  --bf-sidebar-bg: #efede6;
+  --bf-sidebar-border: #dfdcd2;
+  --bf-sidebar-text: #1f2921;
+  --bf-sidebar-muted: #646b62;
+  --bf-sidebar-hover: #e4e1d7;
+  --bf-sidebar-active-bg: #4a6b4e;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #e7e4dc;
+
+  --bf-banner-bg: #28392b;
+  --bf-banner-fg: #ffffff;
+  --bf-banner-accent: #e3a574;
+  --bf-chart-bar: #4a6b4e;
+  --bf-chart-target: #d2cfc4;
+}
+
+html.dark[data-palette="sage"] {
+  --bf-primary: #5d8562;
+  --bf-primary-hover: #72a377;
+  --bf-primary-fg: #ffffff;
+  --bf-sidebar-bg: #111512;
+  --bf-sidebar-border: #222923;
+  --bf-sidebar-text: #e8ede9;
+  --bf-sidebar-muted: #8fa392;
+  --bf-sidebar-hover: #1d241e;
+  --bf-sidebar-active-bg: #5d8562;
+  --bf-sidebar-active-fg: #ffffff;
+  --bf-sidebar-card: #161c17;
+
+  --bf-chart-bar: #72a377;
+  --bf-chart-target: #303a31;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--color-stone-50);
+    color: var(--color-stone-900);
+  }
+
+  html.dark body {
+    background-color: var(--color-stone-950);
+    color: var(--color-stone-100);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    color-scheme: light !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

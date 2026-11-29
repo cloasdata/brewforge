@@ -1,0 +1,26 @@
+{
+  "name": "BrewForge – Brau-Workbench",
+  "short_name": "BrewForge",
+  "description": "Unabhängige Brau-Software für Handwerk, Planung & Genuss: Rezepte, Sude, Braukalender, Verkostungen und QR-Steckbriefe.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "/brewforge-logo.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

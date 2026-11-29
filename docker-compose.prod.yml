@@ -1,0 +1,66 @@
+# VPS production stack: BrewForge + PostgreSQL 16 + Caddy (automatic Let's Encrypt HTTPS)
+#
+# Preparation on the VPS:
+#   1. Point your domain's DNS A record (e.g. brewery.your-domain.com) to the VPS IP
+#   2. Create a .env file with:
+#        BREWFORGE_DOMAIN=brewery.your-domain.com
+#        BREWFORGE_SECRET_KEY=<long-random-secret>
+#        POSTGRES_PASSWORD=<strong-db-password>
+#   3. Start:
+#        docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  brewforge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BREWFORGE_DATABASE_URL: postgresql+asyncpg://brewforge:${POSTGRES_PASSWORD}@postgres:5432/brewforge
+      BREWFORGE_AUTH_ENABLED: "true"
+      BREWFORGE_SECRET_KEY: ${BREWFORGE_SECRET_KEY:?Please set BREWFORGE_SECRET_KEY in .env}
+      BREWFORGE_SEED_DEMO_DATA: "false"
+      BREWFORGE_PUBLIC_BASE_URL: https://${BREWFORGE_DOMAIN}
+      BREWFORGE_CORS_ORIGINS: '["https://${BREWFORGE_DOMAIN}"]'
+    volumes:
+      - brewforge_data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: brewforge
+      POSTGRES_USER: brewforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brewforge -d brewforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - brewforge_pg:/var/lib/postgresql/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - brewforge
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BREWFORGE_DOMAIN: ${BREWFORGE_DOMAIN:?Please set BREWFORGE_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  brewforge_data:
+  brewforge_pg:
+  caddy_data:
+  caddy_config:

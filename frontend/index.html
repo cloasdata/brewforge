@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de" data-palette="mono">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#18181b" />
+    <meta
+      name="description"
+      content="BrewForge – Unabhängige Brau-Workbench für Rezepte, Sude, Braukalender, Blindverkostungen und QR-Steckbriefe."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/brewforge-logo.jpg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>BrewForge – Brau-Workbench</title>
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem("brewforge_palette") || "mono";
+          document.documentElement.setAttribute("data-palette", p);
+          var t = localStorage.getItem("brewforge_theme") || "system";
+          var dark =
+            t === "dark" ||
+            (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,254 @@
+from datetime import date
+from typing import ClassVar
+
+from litestar import Controller, get, post
+from litestar.exceptions import ClientException, NotFoundException
+from litestar.status_codes import HTTP_201_CREATED
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from brewforge.models import Brew, BreweryProfile, TastingEntry, TastingSession
+from brewforge.schemas import (
+    PublicBeerProfileRead,
+    PublicBeerRatingInput,
+    PublicTastingSampleSlot,
+    PublicTastingSessionRead,
+    PublicTastingSubmitInput,
+)
+from brewforge.services.calculation_service import compute_calculations
+
+
+def _serving_temp_label(style: str, abv_pct: float) -> str:
+    s = style.lower()
+    if any(k in s for k in ("pils", "helles", "lager", "kölsch", "export")):
+        return "6–8 °C"
+    if any(k in s for k in ("stout", "porter", "bock", "barley", "imperial")) or abv_pct >= 7.0:
+        return "10–13 °C"
+    if any(k in s for k in ("weizen", "weißbier", "wit")):
+        return "7–9 °C"
+    return "8–10 °C"
+
+
+class PublicController(Controller):
+    """Public endpoints without login (QR beer profile & guest tasting ratings)."""
+
+    path = "/api/public"
+    tags: ClassVar[list[str]] = ["Public (QR Profile & Tasting)"]
+
+    @get("/brews/{public_token:str}")
+    async def get_public_beer_profile(
+        self,
+        session: AsyncSession,
+        public_token: str,
+    ) -> PublicBeerProfileRead:
+        brew = (
+            await session.execute(select(Brew).where(Brew.public_token == public_token))
+        ).scalar_one_or_none()
+        if brew is None or not brew.is_public_profile:
+            raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+
+        brewery = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
+        calc = compute_calculations(brew)
+
+        # Rating statistics for this brew across all tasting entries
+        scores = list(
+            (await session.execute(select(TastingEntry.overall_score).where(TastingEntry.brew_id == brew.id)))
+            .scalars()
+            .all()
+        )
+        rating_count = len(scores)
+        avg_overall = round(sum(scores) / rating_count, 1) if rating_count > 0 else None
+
+        # Extract aroma profile keywords only – never expose hop amounts or grain bill shares!
+        aroma_tags: list[str] = []
+        seen: set[str] = set()
+        for h in brew.hops:
+            for part in h.aroma_notes.split(","):
+                tag = part.strip()
+                if tag and tag.lower() not in seen:
+                    seen.add(tag.lower())
+                    aroma_tags.append(tag)
+
+        abv = calc.actual_abv_pct if calc.actual_abv_pct is not None else calc.expected_abv_pct
+        og = calc.actual_og_plato if calc.actual_og_plato is not None else calc.og_plato
+
+        return PublicBeerProfileRead(
+            public_token=brew.public_token,
+            brew_number=brew.brew_number,
+            name=brew.name,
+            style=brew.style,
+            label_image_url=brew.label_image_url,
+            brewery_name=brewery.name if brewery else "Hausbrauerei",
+            brewery_tagline=brewery.tagline if brewery else "",
+            brewery_location=brewery.location if brewery else "",
+            brewery_logo_url=brewery.logo_data_url if brewery else "",
+            brewed_at=brew.brewed_at,
+            bottled_at=brew.bottled_at,
+            og_plato=og,
+            abv_pct=abv,
+            kcal_per_100ml=calc.expected_kcal_per_100ml,
+            total_ibu=calc.total_ibu,
+            color_ebc=calc.color_ebc,
+            color_ebc_min=calc.color_ebc_min,
+            color_ebc_max=calc.color_ebc_max,
+            target_co2_g_l=brew.target_co2_g_l,
+            aroma_tags=aroma_tags[:8],
+            water_balance_label=calc.water_chemistry.balance_label if calc.water_chemistry else None,
+            tasting_notes=brew.tasting_notes,
+            serving_temp_label=_serving_temp_label(brew.style, abv),
+            rating_count=rating_count,
+            avg_overall_score=avg_overall,
+        )
+
+    @post("/brews/{public_token:str}/rate", status_code=HTTP_201_CREATED)
+    async def rate_public_beer(
+        self,
+        session: AsyncSession,
+        public_token: str,
+        data: PublicBeerRatingInput,
+    ) -> dict[str, object]:
+        brew = (
+            await session.execute(select(Brew).where(Brew.public_token == public_token))
+        ).scalar_one_or_none()
+        if brew is None or not brew.is_public_profile:
+            raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+
+        # Store uniformly in an automatic tasting session for this brew
+        session_title = f"Steckbrief-Bewertungen · Sud #{brew.brew_number} {brew.name}"
+        ts = (
+            await session.execute(select(TastingSession).where(TastingSession.title == session_title).limit(1))
+        ).scalar_one_or_none()
+        if ts is None:
+            ts = TastingSession(
+                title=session_title,
+                tasted_at=date.today(),
+                is_blind=False,
+                is_revealed=True,
+                allow_public_submissions=True,
+                location="QR-Steckbrief",
+                notes="Automatisch gesammelte Gäste-Bewertungen über den öffentlichen Bier-Steckbrief.",
+            )
+            session.add(ts)
+            await session.flush()
+
+        entry = TastingEntry(
+            session_id=ts.id,
+            sample_code=f"Sud #{brew.brew_number}",
+            brew_id=brew.id,
+            beer_name=brew.name,
+            beer_style=brew.style,
+            taster_name=data.taster_name.strip() or "Gast",
+            appearance_score=data.appearance_score,
+            aroma_score=data.aroma_score,
+            taste_score=data.taste_score,
+            mouthfeel_score=data.mouthfeel_score,
+            overall_score=data.overall_score,
+            aroma_notes=data.aroma_notes.strip(),
+            notes=data.notes.strip(),
+        )
+        session.add(entry)
+        await session.flush()
+
+        scores = list(
+            (await session.execute(select(TastingEntry.overall_score).where(TastingEntry.brew_id == brew.id)))
+            .scalars()
+            .all()
+        )
+        return {
+            "status": "ok",
+            "message": "Vielen Dank für deine Bewertung!",
+            "rating_count": len(scores),
+            "avg_overall_score": round(sum(scores) / len(scores), 1) if scores else None,
+        }
+
+    @get("/tastings/{public_token:str}")
+    async def get_public_tasting(
+        self,
+        session: AsyncSession,
+        public_token: str,
+    ) -> PublicTastingSessionRead:
+        ts = (
+            await session.execute(
+                select(TastingSession).where(TastingSession.public_token == public_token)
+            )
+        ).scalar_one_or_none()
+        if ts is None or not ts.allow_public_submissions:
+            raise NotFoundException(detail="Öffentliche Verkostung nicht gefunden oder geschlossen.")
+
+        brewery = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
+
+        # Extract unique sample codes; in blind mode NEVER reveal beer names!
+        hide = ts.is_blind and not ts.is_revealed
+        seen_codes: dict[str, PublicTastingSampleSlot] = {}
+        for e in ts.entries:
+            code = e.sample_code.strip() or "Probe A"
+            if code not in seen_codes:
+                seen_codes[code] = PublicTastingSampleSlot(
+                    sample_code=code,
+                    label=code if hide else (e.beer_name or (e.brew.name if e.brew else code)),
+                    style="" if hide else (e.beer_style or (e.brew.style if e.brew else "")),
+                )
+
+        return PublicTastingSessionRead(
+            public_token=ts.public_token,
+            title=ts.title,
+            tasted_at=ts.tasted_at,
+            is_blind=ts.is_blind,
+            is_revealed=ts.is_revealed,
+            allow_public_submissions=ts.allow_public_submissions,
+            location=ts.location,
+            notes=ts.notes,
+            brewery_name=brewery.name if brewery else "BrewForge",
+            samples=list(seen_codes.values()),
+            entry_count=len(ts.entries),
+        )
+
+    @post("/tastings/{public_token:str}/entries", status_code=HTTP_201_CREATED)
+    async def submit_public_tasting_entry(
+        self,
+        session: AsyncSession,
+        public_token: str,
+        data: PublicTastingSubmitInput,
+    ) -> dict[str, object]:
+        ts = (
+            await session.execute(
+                select(TastingSession).where(TastingSession.public_token == public_token)
+            )
+        ).scalar_one_or_none()
+        if ts is None:
+            raise NotFoundException(detail="Öffentliche Verkostung nicht gefunden.")
+        if not ts.allow_public_submissions:
+            raise ClientException(detail="Diese Verkostung nimmt aktuell keine neuen Bewertungen an.")
+
+        code = data.sample_code.strip() or "Probe A"
+        # If the sample code is already linked to a brew/beer, copy it automatically (for reveal)
+        ref_entry = next((e for e in ts.entries if e.sample_code.strip().lower() == code.lower()), None)
+
+        entry = TastingEntry(
+            session_id=ts.id,
+            sample_code=code,
+            brew_id=ref_entry.brew_id if ref_entry else None,
+            beer_name=ref_entry.beer_name if ref_entry else "",
+            beer_style=ref_entry.beer_style if ref_entry else "",
+            taster_name=data.taster_name.strip() or "Gast",
+            appearance_score=data.appearance_score,
+            aroma_score=data.aroma_score,
+            taste_score=data.taste_score,
+            mouthfeel_score=data.mouthfeel_score,
+            overall_score=data.overall_score,
+            aroma_notes=data.aroma_notes.strip(),
+            off_flavors=data.off_flavors.strip(),
+            notes=data.notes.strip(),
+        )
+        session.add(entry)
+        await session.flush()
+
+        return {
+            "status": "ok",
+            "message": f"Bewertung für {code} gespeichert – Prost!",
+            "entry_id": entry.id,
+        }

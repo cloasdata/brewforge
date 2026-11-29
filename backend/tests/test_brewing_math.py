@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import pytest
+
+from brewforge.services import brewing_math as bm
+
+
+def test_plato_sg_roundtrip() -> None:
+    sg = bm.plato_to_sg(12.5)
+    assert 1.050 <= sg <= 1.051
+    assert bm.sg_to_plato(sg) == pytest.approx(12.5, abs=0.05)
+
+
+def test_refractometer_fermenting_correction() -> None:
+    fg = bm.refractometer_fermenting_to_plato(12.5, 6.5)
+    assert fg == pytest.approx(3.12, abs=0.05)
+    fg_lower = bm.refractometer_fermenting_to_plato(12.5, 6.0)
+    assert fg_lower < fg
+    assert fg_lower == pytest.approx(2.71, abs=0.05)
+
+
+def test_balling_attenuation_and_abv() -> None:
+    evg, real_fg, abv, kcal = bm.calculate_attenuation_and_abv(12.0, 2.4)
+    assert evg == pytest.approx(80.0, abs=0.1)
+    assert 4.0 <= real_fg <= 4.3
+    assert 4.9 <= abv <= 5.3
+    assert 40.0 <= kcal <= 46.0
+
+
+def test_og_modes_roundtrip_target_and_free_grain() -> None:
+    grain_kg = bm.calculate_total_grain_kg(
+        target_volume_l=20.0,
+        target_og_plato=12.5,
+        mash_efficiency_pct=65.0,
+    )
+    og_back = bm.calculate_og_from_grain_kg(
+        total_grain_kg=grain_kg,
+        target_volume_l=20.0,
+        mash_efficiency_pct=65.0,
+    )
+    assert og_back == pytest.approx(12.5, abs=0.03)
+
+
+def test_water_balance_with_underlet_water_reduces_sparge() -> None:
+    no_underlet = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.0,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=57.0,
+    )
+    with_underlet = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.0,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=7.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=57.0,
+    )
+    # 7 L underlet water acts exactly as negative sparge water (-7 L sparge)
+    assert with_underlet.underlet_water_l == 7.0
+    assert with_underlet.sparge_water_l == pytest.approx(no_underlet.sparge_water_l - 7.0, abs=0.05)
+
+
+def test_hop_target_ibu_inverse_roundtrip() -> None:
+    grams = bm.calculate_hop_grams_for_target_ibu(
+        target_ibu=30.0,
+        alpha_acid_pct=10.0,
+        boil_time_min=60,
+        addition_stage="kochen",
+        hop_form="Pellets",
+        target_volume_l=20.0,
+        og_plato=12.5,
+        whirlpool_isomerization_min=10.0,
+    )
+    ibu_check = bm.calculate_hop_ibu(
+        amount_g=grams,
+        alpha_acid_pct=10.0,
+        boil_time_min=60,
+        addition_stage="kochen",
+        hop_form="Pellets",
+        target_volume_l=20.0,
+        og_plato=12.5,
+        whirlpool_isomerization_min=10.0,
+    )
+    assert ibu_check == pytest.approx(30.0, abs=0.3)
+
+
+def test_whirlpool_temperature_and_stand_time_isomerization() -> None:
+    ibu_90 = bm.calculate_hop_ibu(
+        amount_g=40.0,
+        alpha_acid_pct=12.0,
+        boil_time_min=20,
+        addition_stage="whirlpool",
+        hop_form="Pellets",
+        target_volume_l=20.0,
+        og_plato=14.0,
+        whirlpool_temp_c=90.0,
+    )
+    ibu_80 = bm.calculate_hop_ibu(
+        amount_g=40.0,
+        alpha_acid_pct=12.0,
+        boil_time_min=20,
+        addition_stage="whirlpool",
+        hop_form="Pellets",
+        target_volume_l=20.0,
+        og_plato=14.0,
+        whirlpool_temp_c=80.0,
+    )
+    assert ibu_90 > ibu_80 > 2.0
+
+
+def test_mash_schedule_infusion_and_decoction() -> None:
+    schedule = bm.calculate_mash_schedule(
+        steps=[
+            {"name": "Einmaischen", "step_type": "einmaischen", "temp_c": 45.0, "duration_min": 15},
+            {
+                "name": "Maltoserast (Infusion)",
+                "step_type": "infusion",
+                "temp_c": 63.0,
+                "duration_min": 30,
+                "infusion_water_temp_c": 98.0,
+            },
+            {
+                "name": "Verzuckerung (Dekoktion)",
+                "step_type": "dekoktion",
+                "temp_c": 72.0,
+                "duration_min": 20,
+                "decoction_boil_min": 15,
+            },
+        ],
+        total_grain_kg=4.2,
+        mash_water_l=14.0,
+        mash_in_target_temp_c=45.0,
+    )
+    assert len(schedule) == 3
+    assert schedule[1].infusion_water_l is not None and schedule[1].infusion_water_l > 5.0
+    assert schedule[2].decoction_volume_l is not None and schedule[2].decoction_volume_l > 4.0
+    assert schedule[2].end_min > schedule[1].end_min
+
+
+def test_water_chemistry_and_carbonation() -> None:
+    wc = bm.calculate_water_chemistry(
+        calcium_mg_l=78.0,
+        magnesium_mg_l=19.0,
+        sodium_mg_l=14.0,
+        sulfate_mg_l=42.0,
+        chloride_mg_l=28.0,
+        bicarbonate_mg_l=235.0,
+        additions=[("milchsaeure_80", 7.5, "gesamt")],
+        total_water_l=30.0,
+        mash_water_l=15.0,
+        sparge_water_l=15.0,
+        beer_color_ebc=7.0,
+    )
+    assert wc.residual_alkalinity_dh < wc.base_residual_alkalinity_dh
+    carb = bm.calculate_carbonation(20.0, 5.0, 20.0, 12.5, 2.5)
+    assert 6.0 <= carb.sugar_g_per_l <= 7.5
+
+
+def test_brew_energy_estimation_and_measured_override() -> None:
+    strom = bm.calculate_brew_energy(
+        total_water_l=30.0,
+        pre_boil_volume_l=24.5,
+        evaporation_loss_l=3.0,
+        total_mash_time_min=75,
+        boil_time_min=60,
+        mash_tun_volume_l=27.0,
+        boil_kettle_volume_l=29.0,
+        energy_source="strom",
+        energy_price_per_unit=0.35,
+        thermal_efficiency_pct=85.0,
+    )
+    assert strom.fuel_unit == "kWh"
+    assert strom.estimated_primary_kwh > strom.estimated_thermal_kwh > 4.0
+    assert strom.effective_cost_eur == strom.estimated_cost_eur > 1.5
+
+    gas = bm.calculate_brew_energy(
+        total_water_l=60.0,
+        pre_boil_volume_l=50.0,
+        evaporation_loss_l=5.0,
+        total_mash_time_min=75,
+        boil_time_min=60,
+        mash_tun_volume_l=68.0,
+        boil_kettle_volume_l=70.0,
+        energy_source="fluessiggas",
+        energy_price_per_unit=2.80,
+        thermal_efficiency_pct=55.0,
+        measured_fuel_amount=2.5,
+    )
+    assert gas.fuel_unit == "kg"
+    assert gas.measured_fuel_amount == 2.5
+    assert gas.effective_cost_eur == pytest.approx(7.0, abs=0.01)
+
+    holz = bm.calculate_brew_energy(
+        total_water_l=30.0,
+        pre_boil_volume_l=24.5,
+        evaporation_loss_l=3.0,
+        total_mash_time_min=75,
+        boil_time_min=60,
+        energy_source="festbrennstoff",
+        energy_price_per_unit=0.45,
+        thermal_efficiency_pct=35.0,
+    )
+    assert holz.fuel_unit == "kg"
+    assert holz.estimated_fuel_amount > 3.0

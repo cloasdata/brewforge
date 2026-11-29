@@ -1,0 +1,40 @@
+# Quick start with a single container (persistent SQLite in volume)
+# Start: docker compose up -d --build
+# Open: http://localhost:8000
+#
+# Optional with PostgreSQL instead of SQLite:
+#   docker compose --profile postgres up -d --build
+
+services:
+  brewforge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: brewforge
+    restart: unless-stopped
+    ports:
+      - "${BREWFORGE_PORT:-8000}:8000"
+    environment:
+      BREWFORGE_DATABASE_URL: ${BREWFORGE_DATABASE_URL:-sqlite+aiosqlite:////data/brewforge.sqlite3}
+      BREWFORGE_AUTH_ENABLED: ${BREWFORGE_AUTH_ENABLED:-true}
+      BREWFORGE_SECRET_KEY: ${BREWFORGE_SECRET_KEY:-change-me-in-production-to-a-long-random-secret}
+      BREWFORGE_SEED_DEMO_DATA: ${BREWFORGE_SEED_DEMO_DATA:-false}
+      BREWFORGE_PUBLIC_BASE_URL: ${BREWFORGE_PUBLIC_BASE_URL:-}
+    volumes:
+      - brewforge_data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: brewforge-postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: brewforge
+      POSTGRES_USER: brewforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brewforge_secret}
+    volumes:
+      - brewforge_pg:/var/lib/postgresql/data
+
+volumes:
+  brewforge_data:
+  brewforge_pg:

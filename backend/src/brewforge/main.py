@@ -1,0 +1,161 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from litestar import Litestar, Request, get
+from litestar.config.cors import CORSConfig
+from litestar.di import Provide
+from litestar.exceptions import NotAuthorizedException, NotFoundException
+from litestar.openapi import OpenAPIConfig
+from litestar.openapi.plugins import ScalarRenderPlugin, SwaggerRenderPlugin
+from litestar.response import File
+
+from brewforge.api import (
+    AuthController,
+    BreweryController,
+    BrewsController,
+    CalculatorsController,
+    CalendarController,
+    CrmController,
+    DashboardController,
+    EquipmentController,
+    HealthController,
+    IngredientsController,
+    McpController,
+    PublicController,
+    RecipesController,
+    SuppliersController,
+    SystemController,
+    TastingsController,
+)
+from brewforge.config import settings
+from brewforge.db.seed import seed_demo_data_if_empty
+from brewforge.db.session import DatabaseManager, db_manager
+from brewforge.security import decode_access_token
+
+PUBLIC_PREFIXES = (
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/login",
+    "/api/public/",
+    "/schema",
+)
+
+
+def _is_protected_path(path: str) -> bool:
+    if not path.startswith(("/api", "/mcp")):
+        return False
+    return not any(path == p or path.startswith(p) for p in PUBLIC_PREFIXES)
+
+
+def _build_spa_handlers(static_dir: Path) -> list[Any]:
+    root = static_dir.resolve()
+    index_html = root / "index.html"
+
+    @get(["/", "/{path:path}"], include_in_schema=False)
+    async def serve_spa(path: str = "") -> File:
+        clean_path = path.lstrip("/")
+        if clean_path == "api" or clean_path.startswith(("api/", "mcp", "schema")):
+            raise NotFoundException(detail="Ressource nicht gefunden.")
+        if clean_path:
+            candidate = (root / clean_path).resolve()
+            if candidate.is_file() and (root == candidate or root in candidate.parents):
+                return File(path=candidate)
+        return File(path=index_html, media_type="text/html")
+
+    return [serve_spa]
+
+
+def create_app(
+    database_url: str | None = None,
+    seed_demo_data: bool | None = None,
+    auth_enabled: bool | None = None,
+    static_dir: str | None = None,
+) -> Litestar:
+    """Factory for the Litestar application (production, single-container Docker & tests)."""
+    manager = DatabaseManager(database_url=database_url) if database_url else db_manager
+    should_seed = settings.seed_demo_data if seed_demo_data is None else seed_demo_data
+    enforce_auth = settings.auth_enabled if auth_enabled is None else auth_enabled
+    resolved_static = settings.static_dir if static_dir is None else static_dir
+
+    async def auth_before_request(request: Request[Any, Any, Any]) -> None:
+        if not enforce_auth:
+            return
+        if not _is_protected_path(request.url.path):
+            return
+        header = request.headers.get("authorization", "")
+        token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        payload = decode_access_token(token) if token else None
+        if payload is None:
+            raise NotAuthorizedException(detail="Anmeldung erforderlich.")
+        request.state.auth_user = payload
+
+    @asynccontextmanager
+    async def lifespan(app: Litestar) -> AsyncGenerator[None, None]:
+        app.state.db_manager = manager
+        app.state.auth_enabled = enforce_auth
+        await manager.create_tables()
+        if should_seed:
+            async with manager.session_factory() as session:
+                await seed_demo_data_if_empty(session)
+                await session.commit()
+        try:
+            yield
+        finally:
+            await manager.dispose()
+
+    cors_config = CORSConfig(
+        allow_origins=settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_credentials=True,
+    )
+
+    openapi_config = OpenAPIConfig(
+        title="BrewForge API",
+        version=settings.app_version,
+        description=(
+            "Modern server/client API for Kleiner Brauhelfer "
+            "(Python Litestar + SQLAlchemy 2.0 Async – Auth, MCP, QR Beer Profile & Energy Estimation)."
+        ),
+        render_plugins=[ScalarRenderPlugin(), SwaggerRenderPlugin()],
+    )
+
+    handlers: list[Any] = [
+        HealthController,
+        AuthController,
+        PublicController,
+        SystemController,
+        BreweryController,
+        SuppliersController,
+        DashboardController,
+        EquipmentController,
+        IngredientsController,
+        RecipesController,
+        BrewsController,
+        CalculatorsController,
+        CalendarController,
+        CrmController,
+        TastingsController,
+        McpController,
+    ]
+
+    if resolved_static:
+        static_path = Path(resolved_static)
+        if static_path.is_dir() and (static_path / "index.html").is_file():
+            handlers.extend(_build_spa_handlers(static_path))
+
+    return Litestar(
+        route_handlers=handlers,
+        dependencies={"session": Provide(manager.session_dependency)},
+        before_request=auth_before_request,
+        cors_config=cors_config,
+        openapi_config=openapi_config,
+        lifespan=[lifespan],
+        debug=settings.debug,
+    )
+
+
+app = create_app()
