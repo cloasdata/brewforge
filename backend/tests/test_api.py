@@ -491,3 +491,26 @@ async def test_calendar_crm_orders_tastings_and_openbrewerydb(client: AsyncTestC
     assert obdb["ready"] is True
     assert "BrewForge Nano Brauerei" in obdb["csv_row"]
     assert "github.com/openbrewerydb/openbrewerydb/issues/new" in obdb["github_issue_url"]
+
+    # 5. Configurable public landing page (before login)
+    landing_default = (await client.get("/api/public/landing")).json()
+    assert landing_default["show_brewery"] is True
+    assert landing_default["show_about"] is True
+    assert landing_default["show_brews"] is False
+    assert landing_default["github_url"] == "https://github.com/cloasdata/brewforge"
+    assert landing_default["brewery"]["name"] == "BrewForge Nano Brauerei"
+    assert landing_default["ready_brews"] == []
+    assert landing_default["upcoming_brews"] == []
+
+    # Enable public brew overview and confirm only safe summary fields are exposed
+    await client.patch(
+        "/api/system/settings",
+        json={"landing_show_brews": True, "landing_show_brewery": False},
+    )
+    landing_brews = (await client.get("/api/public/landing")).json()
+    assert landing_brews["show_brewery"] is False
+    assert landing_brews["brewery"] is None
+    assert landing_brews["show_brews"] is True
+    assert len(landing_brews["ready_brews"]) + len(landing_brews["upcoming_brews"]) >= 1
+    first_pub = (landing_brews["ready_brews"] + landing_brews["upcoming_brews"])[0]
+    assert "malts" not in first_pub and "hops" not in first_pub and "costs" not in first_pub

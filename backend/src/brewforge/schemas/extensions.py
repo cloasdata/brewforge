@@ -18,12 +18,53 @@ class AppSettingsRead(BaseModel):
     crm_enabled: bool
     mcp_enabled: bool
     wizard_completed: bool
+    landing_show_brewery: bool = True
+    landing_show_about: bool = True
+    landing_show_brews: bool = False
 
 
 class AppSettingsUpdate(BaseModel):
     crm_enabled: bool | None = None
     mcp_enabled: bool | None = None
     wizard_completed: bool | None = None
+    landing_show_brewery: bool | None = None
+    landing_show_about: bool | None = None
+    landing_show_brews: bool | None = None
+
+
+class PublicLandingBreweryInfo(BaseModel):
+    name: str
+    tagline: str = ""
+    location: str = ""
+    website: str = ""
+    logo_data_url: str = ""
+    founded_year: int | None = None
+    notes: str = ""
+
+
+class PublicLandingBrewItem(BaseModel):
+    public_token: str
+    brew_number: int
+    name: str
+    style: str
+    status: str
+    abv_pct: float
+    total_ibu: float
+    color_ebc: float
+    color_ebc_min: float
+    color_ebc_max: float
+    brewed_at: datetime | None = None
+    bottled_at: datetime | None = None
+
+
+class PublicLandingRead(BaseModel):
+    show_brewery: bool
+    show_about: bool
+    show_brews: bool
+    github_url: str
+    brewery: PublicLandingBreweryInfo | None = None
+    ready_brews: list[PublicLandingBrewItem] = Field(default_factory=list)
+    upcoming_brews: list[PublicLandingBrewItem] = Field(default_factory=list)
 
 
 # --- Brew Calendar ---

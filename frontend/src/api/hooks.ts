@@ -17,6 +17,7 @@ import type {
   OpenBreweryDbSubmission,
   Order,
   PublicBeerProfile,
+  PublicLanding,
   PublicTastingSession,
   RecipeDetail,
   RecipeSummary,
@@ -456,6 +457,16 @@ export const useChangePassword = () =>
       }),
   });
 
+export const usePublicLanding = () =>
+  useQuery({
+    queryKey: ["public-landing"],
+    queryFn: () =>
+      apiRequest<PublicLanding>("/api/public/landing", {
+        skipAuth: true,
+      }),
+    staleTime: 30_000,
+  });
+
 export const usePublicBeerProfile = (token: string | undefined) =>
   useQuery({
     queryKey: ["public-beer-profile", token],
@@ -552,7 +563,10 @@ export const useUpdateAppSettings = () => {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: (updated) => qc.setQueryData(["app-settings"], updated),
+    onSuccess: (updated) => {
+      qc.setQueryData(["app-settings"], updated);
+      qc.invalidateQueries({ queryKey: ["public-landing"] });
+    },
   });
 };
 

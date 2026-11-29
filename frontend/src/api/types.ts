@@ -141,6 +141,44 @@ export interface AppSettings {
   crm_enabled: boolean;
   mcp_enabled: boolean;
   wizard_completed: boolean;
+  landing_show_brewery: boolean;
+  landing_show_about: boolean;
+  landing_show_brews: boolean;
+}
+
+export interface PublicLandingBreweryInfo {
+  name: string;
+  tagline: string;
+  location: string;
+  website: string;
+  logo_data_url: string;
+  founded_year: number | null;
+  notes: string;
+}
+
+export interface PublicLandingBrewItem {
+  public_token: string;
+  brew_number: number;
+  name: string;
+  style: string;
+  status: BrewStatus;
+  abv_pct: number;
+  total_ibu: number;
+  color_ebc: number;
+  color_ebc_min: number;
+  color_ebc_max: number;
+  brewed_at: string | null;
+  bottled_at: string | null;
+}
+
+export interface PublicLanding {
+  show_brewery: boolean;
+  show_about: boolean;
+  show_brews: boolean;
+  github_url: string;
+  brewery: PublicLandingBreweryInfo | null;
+  ready_brews: PublicLandingBrewItem[];
+  upcoming_brews: PublicLandingBrewItem[];
 }
 
 export type CalendarEventType = "fest" | "verkostung" | "wettbewerb" | "lieferung" | "sonstiges";

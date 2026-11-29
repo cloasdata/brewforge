@@ -983,26 +983,111 @@ export function SettingsPage() {
             </div>
           </Card>
 
-          <Card>
-            <CardHeader
-              title={tr("Öffentliche QR-Links", "Public QR Links")}
-              subtitle={tr(
-                "Basis-URL für Bier-Steckbriefe & Verkostungs-QR-Codes",
-                "Base URL used in generated Beer Profile & Tasting QR codes"
-              )}
-            />
-            <div className="p-5 space-y-3 text-xs text-stone-600 dark:text-stone-300">
-              <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5 font-mono text-stone-800 dark:text-stone-200 break-all">
-                {origin}
-              </div>
-              <p className="leading-relaxed text-stone-500 dark:text-stone-400">
-                {tr(
-                  "Öffentliche Seiten unter /p/<token> (Steckbriefe) und /t/<token> (Gäste-Verkostungen) sind bewusst ohne Login abrufbar und verraten niemals Rezeptmengen. Für andere Geräte im WLAN oder auf einem VPS setze BREWFORGE_PUBLIC_BASE_URL in deiner .env.",
-                  "Public pages at /p/<token> (beer profiles) and /t/<token> (guest tastings) work without login and never leak recipe secrets. Set BREWFORGE_PUBLIC_BASE_URL in .env for LAN devices or VPS domains."
+          <div className="space-y-6">
+            <Card>
+              <CardHeader
+                title={tr("Öffentliche Startseite (Vor dem Login)", "Public Welcome Page (Before Sign-In)")}
+                subtitle={tr(
+                  "Bestimme, was unangemeldete Besucher beim Aufruf deiner Domain sehen",
+                  "Control what unauthenticated visitors see when opening your domain"
                 )}
-              </p>
-            </div>
-          </Card>
+              />
+              <div className="p-5 space-y-3">
+                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      {tr("Brauerei-Informationen anzeigen", "Show Brewery Info")}
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      {tr(
+                        "Logo, Brauereiname, Slogan, Ort & Website – statt direkt auf eine leere Login-Maske zu fallen.",
+                        "Logo, brewery name, tagline, city & website — welcoming visitors instead of a bare login wall."
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings?.landing_show_brewery ?? true}
+                    onChange={(e) =>
+                      updateAppSettings.mutate({ landing_show_brewery: e.target.checked })
+                    }
+                    className="mt-1 h-4 w-4 accent-amber-600"
+                  />
+                </label>
+
+                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      {tr(
+                        "Allgemeine BrewForge-Info & GitHub-Link",
+                        "General BrewForge Info & GitHub Link"
+                      )}
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      {tr(
+                        "Erklärt kurz das Projekt und verlinkt direkt auf das Open-Source-Repository auf GitHub.",
+                        "Briefly introduces BrewForge and links directly to the open-source GitHub repository."
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings?.landing_show_about ?? true}
+                    onChange={(e) =>
+                      updateAppSettings.mutate({ landing_show_about: e.target.checked })
+                    }
+                    className="mt-1 h-4 w-4 accent-amber-600"
+                  />
+                </label>
+
+                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      {tr(
+                        "Minimal-Übersicht der Sude (kommend & fertig)",
+                        "Minimal Brew Showcase (Upcoming & Ready)"
+                      )}
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      {tr(
+                        "Zeigt nur Sude mit freigegebenem Steckbrief (Name, Stil, Farbe, ABV, IBU) – niemals Rezepte, Zutaten oder Kosten.",
+                        "Displays only brews with public profiles enabled (name, style, EBC, ABV, IBU) — never recipes, ingredients, or costs."
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings?.landing_show_brews ?? false}
+                    onChange={(e) =>
+                      updateAppSettings.mutate({ landing_show_brews: e.target.checked })
+                    }
+                    className="mt-1 h-4 w-4 accent-amber-600"
+                  />
+                </label>
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title={tr("Öffentliche QR-Links", "Public QR Links")}
+                subtitle={tr(
+                  "Basis-URL für Bier-Steckbriefe & Verkostungs-QR-Codes",
+                  "Base URL used in generated Beer Profile & Tasting QR codes"
+                )}
+              />
+              <div className="p-5 space-y-3 text-xs text-stone-600 dark:text-stone-300">
+                <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5 font-mono text-stone-800 dark:text-stone-200 break-all">
+                  {origin}
+                </div>
+                <p className="leading-relaxed text-stone-500 dark:text-stone-400">
+                  {tr(
+                    "Öffentliche Seiten unter /p/<token> (Steckbriefe) und /t/<token> (Gäste-Verkostungen) sind bewusst ohne Login abrufbar und verraten niemals Rezeptmengen. Für andere Geräte im WLAN oder auf einem VPS setze BREWFORGE_PUBLIC_BASE_URL in deiner .env.",
+                    "Public pages at /p/<token> (beer profiles) and /t/<token> (guest tastings) work without login and never leak recipe secrets. Set BREWFORGE_PUBLIC_BASE_URL in .env for LAN devices or VPS domains."
+                  )}
+                </p>
+              </div>
+            </Card>
+          </div>
         </div>
       )}
 

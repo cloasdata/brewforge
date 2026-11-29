@@ -1,12 +1,23 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowLeft, Flame, Printer, Sparkles, Thermometer } from "lucide-react";
-import { useBrew, useBrewery, useRecipe } from "../api/hooks";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Flame,
+  Printer,
+  QrCode,
+  Sparkles,
+  Thermometer,
+} from "lucide-react";
+import { useBrew, useBrewery, useRecipe, useUpdateBrew } from "../api/hooks";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import type { BrewDetail, RecipeDetail } from "../api/types";
 import { ebcToHex, formatDate, formatNum } from "../utils/brewing";
-import { Button } from "../components/ui/primitives";
+import { Button, Modal } from "../components/ui/primitives";
 
 function recommendedServingTemp(style: string, yeastTypes: string[], abv: number): string {
   const s = style.toLowerCase();
@@ -53,6 +64,9 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
   const { data: brewery } = useBrewery();
   const brewQuery = useBrew(mode === "brew" ? numId : 0);
   const recipeQuery = useRecipe(mode === "recipe" ? numId : 0);
+  const updateBrew = useUpdateBrew(mode === "brew" ? numId : 0);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const entity: BrewDetail | RecipeDetail | undefined =
     mode === "brew" ? brewQuery.data : recipeQuery.data;
@@ -118,20 +132,66 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
       `Craft-brewed ${entity.style || "beer"} with ${bitter.label.toLowerCase()} hop bitterness and ${carbLabel.toLowerCase()} carbonation.`
     );
 
+  const publicBaseUrl = status?.public_base_url?.replace(/\/$/, "") || window.location.origin;
+  const publicProfileUrl = brew?.public_token ? `${publicBaseUrl}/p/${brew.public_token}` : "";
+
+  const handleCopyPublicUrl = async () => {
+    if (!publicProfileUrl) return;
+    await navigator.clipboard?.writeText(publicProfileUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 2000);
+  };
+
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex items-center justify-between print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           to={isBrew ? `/sude/${entity.id}` : `/rezepte/${entity.id}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100"
         >
           <ArrowLeft className="h-4 w-4" /> {tr("Zurück zu", "Back to")} {entity.name}
         </Link>
-        <Button onClick={() => window.print()}>
-          <Printer className="h-4 w-4" />{" "}
-          {tr("Steckbrief drucken / als PDF speichern", "Print Profile / Save as PDF")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {brew?.public_token && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setCopiedUrl(false);
+                  setQrModalOpen(true);
+                }}
+              >
+                <QrCode className="h-4 w-4" /> {tr("QR-Code & Link", "QR Code & Link")}
+              </Button>
+              {brew.is_public_profile && (
+                <>
+                  <Button size="sm" variant="secondary" onClick={handleCopyPublicUrl}>
+                    {copiedUrl ? (
+                      <Check className="h-4 w-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    {copiedUrl ? tr("Link kopiert", "Link copied") : tr("Link kopieren", "Copy link")}
+                  </Button>
+                  <a
+                    href={`/p/${brew.public_token}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> {tr("Öffentliche Ansicht", "Open Public Page")}
+                  </a>
+                </>
+              )}
+            </>
+          )}
+          <Button size="sm" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />{" "}
+            {tr("Steckbrief drucken / PDF", "Print Profile / PDF")}
+          </Button>
+        </div>
       </div>
 
       {/* Elegant tasting / beer profile card (without recipe secrets) */}
@@ -336,22 +396,94 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
             </div>
             {brew?.is_public_profile && brew.public_token && (
               <div className="flex items-center gap-2.5 rounded-xl border border-stone-200 bg-white p-2">
-                <QRCodeSVG
-                  value={`${status?.public_base_url?.replace(/\/$/, "") || window.location.origin}/p/${brew.public_token}`}
-                  size={54}
-                  level="M"
-                />
+                <QRCodeSVG value={publicProfileUrl} size={54} level="M" />
                 <div className="text-[10px] leading-tight text-stone-500">
                   <div className="font-bold text-stone-700">
                     {tr("Digitaler Steckbrief", "Digital Profile")}
                   </div>
                   <div>{tr("Scannen zum Teilen", "Scan to share")}</div>
+                  <a
+                    href={`/p/${brew.public_token}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex items-center gap-0.5 font-medium text-stone-700 underline print:hidden"
+                  >
+                    /p/{brew.public_token.slice(0, 8)}… <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
                 </div>
               </div>
             )}
           </footer>
         </div>
       </article>
+
+      {/* Shareable QR-Code & Direct Link Modal */}
+      {brew?.public_token && (
+        <Modal
+          open={qrModalOpen}
+          title={`${tr("Steckbrief teilen", "Share Beer Profile")} – ${brew.name}`}
+          onClose={() => setQrModalOpen(false)}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              {tr(
+                "Teile diesen Link oder QR-Code direkt mit Freunden oder auf Flaschenetiketten. Der öffentliche Steckbrief funktioniert ohne Login, zeigt Genuss-Kennzahlen & Gäste-Bewertung und verrät niemals Rezeptmengen.",
+                "Share this link or QR code directly with friends or on bottle labels. The public profile works without login, shows tasting stats & guest ratings, and never exposes recipe secrets."
+              )}
+            </p>
+
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200 dark:border-stone-700 bg-white p-5">
+              <QRCodeSVG value={publicProfileUrl} size={190} level="M" />
+              <div className="mt-3 text-[11px] font-mono text-stone-600 break-all text-center select-all">
+                {publicProfileUrl}
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={brew.is_public_profile}
+                onChange={(e) => updateBrew.mutate({ is_public_profile: e.target.checked })}
+                className="mt-0.5 accent-amber-600"
+              />
+              <span>
+                <strong className="block text-stone-900 dark:text-stone-100">
+                  {tr(
+                    "Öffentlichen Bier-Steckbrief per Link & QR-Code freigeben",
+                    "Enable public beer profile via direct link & QR code"
+                  )}
+                </strong>
+                {tr(
+                  "Wenn deaktiviert, ist der Link nicht öffentlich abrufbar.",
+                  "When disabled, the public link returns not found."
+                )}
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button type="button" variant="secondary" size="sm" onClick={handleCopyPublicUrl}>
+                {copiedUrl ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedUrl ? tr("Kopiert", "Copied") : tr("Link kopieren", "Copy link")}
+              </Button>
+              {brew.is_public_profile && (
+                <a
+                  href={`/p/${brew.public_token}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bf-primary)] px-3 py-1.5 text-xs font-medium text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />{" "}
+                  {tr("Öffentliche Ansicht öffnen", "Open public view")}
+                </a>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

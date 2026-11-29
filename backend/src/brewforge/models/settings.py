@@ -15,3 +15,6 @@ class AppSettings(TimestampMixin, Base):
     crm_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     mcp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     wizard_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    landing_show_brewery: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    landing_show_about: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    landing_show_brews: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

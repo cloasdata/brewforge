@@ -7,10 +7,14 @@ from litestar.status_codes import HTTP_201_CREATED
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from brewforge.api.system import get_or_create_app_settings
 from brewforge.models import Brew, BreweryProfile, TastingEntry, TastingSession
 from brewforge.schemas import (
     PublicBeerProfileRead,
     PublicBeerRatingInput,
+    PublicLandingBreweryInfo,
+    PublicLandingBrewItem,
+    PublicLandingRead,
     PublicTastingSampleSlot,
     PublicTastingSessionRead,
     PublicTastingSubmitInput,
@@ -34,6 +38,76 @@ class PublicController(Controller):
 
     path = "/api/public"
     tags: ClassVar[list[str]] = ["Public (QR Profile & Tasting)"]
+
+    @get("/landing")
+    async def get_public_landing(self, session: AsyncSession) -> PublicLandingRead:
+        """Configurable public welcome page data shown before brewer sign-in."""
+        app_settings = await get_or_create_app_settings(session)
+        brewery_info: PublicLandingBreweryInfo | None = None
+        if app_settings.landing_show_brewery:
+            brewery = (
+                await session.execute(
+                    select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1)
+                )
+            ).scalar_one_or_none()
+            if brewery is not None:
+                brewery_info = PublicLandingBreweryInfo(
+                    name=brewery.name,
+                    tagline=brewery.tagline,
+                    location=brewery.location,
+                    website=brewery.website,
+                    logo_data_url=brewery.logo_data_url,
+                    founded_year=brewery.founded_year,
+                    notes=brewery.notes,
+                )
+
+        ready_brews: list[PublicLandingBrewItem] = []
+        upcoming_brews: list[PublicLandingBrewItem] = []
+        if app_settings.landing_show_brews:
+            brews = list(
+                (
+                    await session.execute(
+                        select(Brew)
+                        .where(Brew.is_public_profile.is_(True))
+                        .order_by(Brew.brew_number.desc())
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for b in brews:
+                if b.status not in ("abgefuellt", "geplant", "brautag", "gaerung"):
+                    continue
+                calc = compute_calculations(b)
+                abv = calc.actual_abv_pct if calc.actual_abv_pct is not None else calc.expected_abv_pct
+                item = PublicLandingBrewItem(
+                    public_token=b.public_token,
+                    brew_number=b.brew_number,
+                    name=b.name,
+                    style=b.style,
+                    status=b.status,
+                    abv_pct=abv,
+                    total_ibu=calc.total_ibu,
+                    color_ebc=calc.color_ebc,
+                    color_ebc_min=calc.color_ebc_min,
+                    color_ebc_max=calc.color_ebc_max,
+                    brewed_at=b.brewed_at,
+                    bottled_at=b.bottled_at,
+                )
+                if b.status == "abgefuellt" and len(ready_brews) < 8:
+                    ready_brews.append(item)
+                elif b.status in ("geplant", "brautag", "gaerung") and len(upcoming_brews) < 8:
+                    upcoming_brews.append(item)
+
+        return PublicLandingRead(
+            show_brewery=app_settings.landing_show_brewery,
+            show_about=app_settings.landing_show_about,
+            show_brews=app_settings.landing_show_brews,
+            github_url="https://github.com/cloasdata/brewforge",
+            brewery=brewery_info,
+            ready_brews=ready_brews,
+            upcoming_brews=upcoming_brews,
+        )
 
     @get("/brews/{public_token:str}")
     async def get_public_beer_profile(

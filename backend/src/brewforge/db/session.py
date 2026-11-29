@@ -3,8 +3,8 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from sqlalchemy import event
-from sqlalchemy.engine import make_url
+from sqlalchemy import event, inspect, text
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -74,6 +74,7 @@ class DatabaseManager:
     async def create_tables(self) -> None:
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(_ensure_incremental_columns)
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -86,6 +87,21 @@ class DatabaseManager:
             except Exception:
                 await session.rollback()
                 raise
+
+
+def _ensure_incremental_columns(sync_conn: Connection) -> None:
+    """Safely add newly introduced columns on existing SQLite/PostgreSQL/MySQL databases."""
+    inspector = inspect(sync_conn)
+    if "app_settings" in inspector.get_table_names():
+        existing = {col["name"] for col in inspector.get_columns("app_settings")}
+        additions = [
+            ("landing_show_brewery", "BOOLEAN NOT NULL DEFAULT TRUE"),
+            ("landing_show_about", "BOOLEAN NOT NULL DEFAULT TRUE"),
+            ("landing_show_brews", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ]
+        for col_name, col_ddl in additions:
+            if col_name not in existing:
+                sync_conn.execute(text(f"ALTER TABLE app_settings ADD COLUMN {col_name} {col_ddl}"))
 
 
 db_manager = DatabaseManager()
