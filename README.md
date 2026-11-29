@@ -206,7 +206,11 @@ brewforge/
 │   ├── public/               # Logo, favicon, PWA manifest & service worker
 │   └── src/                  # api/, components/, context/, i18n/, pages/, utils/
 ├── docs/
-│   └── DEPLOYMENT.md         # Step-by-step GitHub Push, VPS & Local Deployment Guide
+│   ├── DEPLOYMENT.md         # Step-by-step GitHub Push, VPS & Local Deployment Guide
+│   └── screenshots/          # README UI screenshots
+├── .claude/skills/           # AI contributor skill (brewforge-dev/SKILL.md)
+├── AGENTS.md / CLAUDE.md     # Architecture & engineering conventions for contributors & AI agents
+├── deploy.sh / deploy.ps1    # One-command VPS, local Docker, update, backup & push helpers
 ├── Dockerfile                # Multi-stage single-container production build
 ├── docker-compose.yml        # Local / LAN quickstart (SQLite or optional PostgreSQL)
 ├── docker-compose.prod.yml   # VPS production stack (BrewForge + PostgreSQL 16 + Caddy)
