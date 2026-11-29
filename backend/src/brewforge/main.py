@@ -50,6 +50,23 @@ def _is_protected_path(path: str) -> bool:
     return not any(path == p or path.startswith(p) for p in PUBLIC_PREFIXES)
 
 
+_STATIC_MIME_TYPES: dict[str, str] = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".json": "application/json; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+    ".woff2": "font/woff2",
+}
+
+
 def _build_spa_handlers(static_dir: Path) -> list[Any]:
     root = static_dir.resolve()
     index_html = root / "index.html"
@@ -62,8 +79,17 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
         if clean_path:
             candidate = (root / clean_path).resolve()
             if candidate.is_file() and (root == candidate or root in candidate.parents):
-                return File(path=candidate)
-        return File(path=index_html, media_type="text/html")
+                mime = _STATIC_MIME_TYPES.get(candidate.suffix.lower())
+                return File(
+                    path=candidate,
+                    media_type=mime,
+                    content_disposition_type="inline",
+                )
+        return File(
+            path=index_html,
+            media_type="text/html; charset=utf-8",
+            content_disposition_type="inline",
+        )
 
     return [serve_spa]
 

@@ -20,6 +20,33 @@
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Dashboard — Light Mode (Stainless Monochrome)</strong><br/>
+      <img src="docs/screenshots/dashboard-light.png" alt="BrewForge Dashboard (Light Mode)" />
+    </td>
+    <td width="50%">
+      <strong>Recipe Editor — Dark Mode (Dual OG/IBU &amp; Drag-and-Drop)</strong><br/>
+      <img src="docs/screenshots/recipe-editor-dark.png" alt="BrewForge Recipe Editor (Dark Mode)" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Brew Calendar — Lead-Time Reminders &amp; Schedule</strong><br/>
+      <img src="docs/screenshots/calendar-light.png" alt="BrewForge Brew Calendar" />
+    </td>
+    <td width="50%">
+      <strong>Public QR Beer Profile &amp; Guest Rating (No Login)</strong><br/>
+      <img src="docs/screenshots/public-beer-profile.png" alt="BrewForge Public QR Beer Profile" />
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Why BrewForge?
 
 Most modern brewery platforms (such as commercial SaaS ERPs like BrewerSync) focus on wholesale B2B portals, excise tax filings, keg deposit accounting, and subscription lock-in. **BrewForge takes the opposite approach:**

@@ -240,8 +240,8 @@ export function BrewDetailPage() {
           <div className="text-[11px] text-stone-400 tabular-nums">SG {formatNum(calc.og_sg, 3)}</div>
         </div>
         <div>
-          <div className="text-[11px] text-stone-500">{tr("Alkohol", "ABV")}</div>
-          <div className="text-base font-bold tabular-nums text-amber-800">
+          <div className="text-[11px] text-stone-500 dark:text-stone-400">{tr("Alkohol", "ABV")}</div>
+          <div className="text-base font-bold tabular-nums text-amber-800 dark:text-amber-300">
             {formatNum(calc.actual_abv_pct ?? calc.expected_abv_pct, 2)} %
           </div>
           <div className="text-[11px] text-stone-400">
@@ -249,8 +249,8 @@ export function BrewDetailPage() {
           </div>
         </div>
         <div>
-          <div className="text-[11px] text-stone-500">{tr("Bittere", "Bitterness")}</div>
-          <div className="text-base font-bold tabular-nums text-emerald-800">
+          <div className="text-[11px] text-stone-500 dark:text-stone-400">{tr("Bittere", "Bitterness")}</div>
+          <div className="text-base font-bold tabular-nums text-emerald-800 dark:text-emerald-400">
             {formatNum(calc.total_ibu, 0)} IBU
           </div>
           <div className="text-[11px] text-stone-400">BU/GU {formatNum(calc.bu_gu_ratio, 2)}</div>
