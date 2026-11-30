@@ -23,6 +23,11 @@ class Equipment(TimestampMixin, Base):
     grain_absorption_l_per_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0.96)
     mash_tun_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=30.0)
     boil_kettle_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=35.0)
+    # Optional cylindrical vessel geometry for dipstick / fill-height calculations
+    mash_tun_diameter_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mash_tun_height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    boil_kettle_diameter_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    boil_kettle_height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
     whirlpool_isomerization_min: Mapped[float] = mapped_column(Float, nullable=False, default=10.0)
     heating_rate_c_per_min: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     cooling_shrinkage_pct: Mapped[float] = mapped_column(Float, nullable=False, default=4.0)

@@ -21,6 +21,8 @@ class AppSettingsRead(BaseModel):
     landing_show_brewery: bool = True
     landing_show_about: bool = True
     landing_show_brews: bool = False
+    brew_number_start: int = 1
+    brew_number_start_locked: bool = False
 
 
 class AppSettingsUpdate(BaseModel):
@@ -30,6 +32,7 @@ class AppSettingsUpdate(BaseModel):
     landing_show_brewery: bool | None = None
     landing_show_about: bool | None = None
     landing_show_brews: bool | None = None
+    brew_number_start: int | None = Field(default=None, ge=1, le=999999)
 
 
 class PublicLandingBreweryInfo(BaseModel):

@@ -215,3 +215,91 @@ def test_brew_energy_estimation_and_measured_override() -> None:
     )
     assert holz.fuel_unit == "kg"
     assert holz.estimated_fuel_amount > 3.0
+
+
+def test_kbh_mash_staged_grain_decoction_curve_and_dipstick_timeline() -> None:
+    steps = [
+        {"name": "Einmaischen", "step_type": "einmaischen", "temp_c": 55.0, "duration_min": 10},
+        {
+            "name": "Maltoserast (Dickmaische)",
+            "step_type": "dekoktion",
+            "temp_c": 64.0,
+            "duration_min": 25,
+            "decoction_form": "dickmaische",
+            "decoction_rest_temp_c": 72.0,
+            "decoction_rest_min": 15,
+            "decoction_boil_min": 15,
+            "malt_target": "teilmaische",
+        },
+        {"name": "Abmaischen", "step_type": "temperatur", "temp_c": 78.0, "duration_min": 5},
+    ]
+    # 4.0 kg base malt at step 0, 0.5 kg dark malt added at step 1 (in Teilmaische)
+    malt_weights = {0: [("Pilsner", 4.0)], 1: [("Carafa II", 0.5)]}
+    schedule = bm.calculate_mash_schedule(
+        steps=steps,
+        total_grain_kg=4.5,
+        mash_water_l=15.0,
+        mash_in_target_temp_c=55.0,
+        grain_temp_c=20.0,
+        malt_step_weights=malt_weights,
+    )
+    assert schedule[0].added_grain_kg == pytest.approx(4.0, abs=0.01)
+    assert schedule[0].strike_water_temp_c is not None and schedule[0].strike_water_temp_c > 58.0
+    assert schedule[1].added_grain_kg == pytest.approx(0.5, abs=0.01)
+    assert schedule[1].cumulative_grain_kg == pytest.approx(4.5, abs=0.01)
+    assert schedule[1].malt_target == "teilmaische"
+    assert schedule[1].decoction_volume_l is not None and schedule[1].decoction_volume_l > 3.0
+
+    # Temperature series must include partial mash (decoction) curve reaching 72 °C rest & 100 °C boil
+    series = bm.calculate_mash_temperature_series(schedule)
+    dec_temps = [p.decoction_temp_c for p in series if p.decoction_temp_c is not None]
+    assert 72.0 in dec_temps
+    assert 100.0 in dec_temps
+
+    # Dipstick geometry & volume timeline
+    fill_cm, rim_cm, l_per_cm = bm.calculate_vessel_dipstick(20.0, diameter_cm=35.0, height_cm=40.0)
+    assert fill_cm is not None and 20.0 <= fill_cm <= 21.5
+    assert rim_cm is not None and fill_cm + rim_cm == pytest.approx(40.0, abs=0.1)
+    assert l_per_cm is not None and l_per_cm == pytest.approx(0.962, abs=0.01)
+
+    wb = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.3,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=55.0,
+    )
+    timeline = bm.calculate_volume_timeline(
+        water_balance=wb,
+        mash_schedule=schedule,
+        boil_time_min=60,
+        target_volume_l=20.0,
+        boil_kettle_diameter_cm=35.0,
+        boil_kettle_height_cm=40.0,
+    )
+    phases = [p.phase for p in timeline]
+    assert "hauptguss" in phases
+    assert "dekoktion_abzug" in phases
+    assert "pfannevoll" in phases
+    assert "kochende" in phases
+    assert "anstellwuerze" in phases
+    pre_boil_pt = next(p for p in timeline if p.phase == "pfannevoll")
+    assert pre_boil_pt.fill_height_cm is not None and pre_boil_pt.rim_distance_cm is not None
+
+
+def test_water_blending_with_ro_and_second_profile() -> None:
+    primary = (80.0, 20.0, 10.0, 40.0, 30.0, 240.0)
+    ro = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    blended_50 = bm.blend_water_ions(primary, ro, 50.0)
+    assert blended_50 == (40.0, 10.0, 5.0, 20.0, 15.0, 120.0)
+
+    second = (20.0, 10.0, 10.0, 80.0, 10.0, 40.0)
+    blended_25 = bm.blend_water_ions(primary, second, 25.0)
+    assert blended_25[0] == pytest.approx(65.0, abs=0.01)
+    assert blended_25[3] == pytest.approx(50.0, abs=0.01)

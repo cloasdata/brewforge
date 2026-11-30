@@ -590,3 +590,88 @@ async def test_calendar_crm_orders_tastings_and_openbrewerydb(client: AsyncTestC
     assert len(landing_brews["ready_brews"]) + len(landing_brews["upcoming_brews"]) >= 1
     first_pub = (landing_brews["ready_brews"] + landing_brews["upcoming_brews"])[0]
     assert "malts" not in first_pub and "hops" not in first_pub and "costs" not in first_pub
+
+
+@pytest.mark.asyncio
+async def test_equipment_sync_carbonation_water_blend_brew_date_and_onetime_number(
+    client: AsyncTestClient,
+) -> None:
+    # 1. Create custom equipment with vessel geometry and distinctive parameters
+    eq = (
+        await client.post(
+            "/api/equipment",
+            json={
+                "name": "50L Profi Sudwerk",
+                "mash_efficiency_pct": 74.0,
+                "evaporation_rate_l_per_h": 5.5,
+                "trub_loss_l": 2.5,
+                "underlet_water_l": 4.0,
+                "cooling_shrinkage_pct": 4.5,
+                "boil_kettle_volume_l": 60.0,
+                "boil_kettle_diameter_cm": 40.0,
+                "boil_kettle_height_cm": 48.0,
+            },
+        )
+    ).json()
+    assert eq["boil_kettle_diameter_cm"] == 40.0
+
+    # 2. Switch recipe equipment -> adopts equipment parameters & produces dipstick timeline
+    recipes = (await client.get("/api/recipes")).json()
+    recipe_id = recipes[0]["id"]
+    switched = (
+        await client.patch(
+            f"/api/recipes/{recipe_id}",
+            json={
+                "equipment_id": eq["id"],
+                "target_co2_g_l": 5.6,
+                "priming_agent": "speise",
+                "water_blend_ratio_pct": 50.0,
+            },
+        )
+    ).json()
+    assert switched["mash_efficiency_pct"] == 74.0
+    assert switched["evaporation_rate_l_per_h"] == 5.5
+    assert switched["cooling_shrinkage_pct"] == 4.5
+    assert switched["priming_agent"] == "speise"
+    assert switched["target_co2_g_l"] == 5.6
+    # Water blend active (50% RO water)
+    assert switched["calculations"]["water_chemistry"]["blend_ratio_pct"] == 50.0
+    assert switched["calculations"]["water_chemistry"]["secondary_water_l"] > 5.0
+    # Volume & dipstick height timeline populated from 40 cm diameter / 48 cm height kettle
+    pre_boil = next(
+        p for p in switched["calculations"]["volume_timeline"] if p["phase"] == "pfannevoll"
+    )
+    assert pre_boil["fill_height_cm"] is not None
+    assert pre_boil["rim_distance_cm"] is not None
+
+    # 3. One-time starting brew number (42 -> locked; second change returns 409)
+    s_set = await client.patch("/api/system/settings", json={"brew_number_start": 42})
+    assert s_set.status_code == 200
+    assert s_set.json()["brew_number_start"] == 42
+    assert s_set.json()["brew_number_start_locked"] is True
+
+    s_conflict = await client.patch("/api/system/settings", json={"brew_number_start": 99})
+    assert s_conflict.status_code == 409
+
+    # 4. Create brew from recipe with planned brew date -> gets #42, inherits priming_agent & appears in calendar
+    planned_brew = (
+        await client.post(
+            f"/api/recipes/{recipe_id}/create-brew",
+            json={
+                "name": "Jubiläums-Sud",
+                "target_volume_l": 25.0,
+                "brewed_at": "2027-06-15T09:00:00Z",
+            },
+        )
+    ).json()
+    assert planned_brew["brew_number"] == 42
+    assert planned_brew["priming_agent"] == "speise"
+    assert planned_brew["water_blend_ratio_pct"] == 50.0
+
+    cal = (await client.get("/api/calendar")).json()
+    assert any(
+        item["kind"] == "brew_day"
+        and item["brew_id"] == planned_brew["id"]
+        and item["date"] == "2027-06-15"
+        for item in cal["timeline"]
+    )

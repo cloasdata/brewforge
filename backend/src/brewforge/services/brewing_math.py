@@ -240,8 +240,34 @@ def calculate_water_balance(
     )
 
 
+def effective_mash_in_target_temp(
+    steps: list[dict[str, object]], fallback_temp_c: float = 57.0
+) -> float:
+    """Derive the mash-in target temperature directly from the mash schedule (KBH2-style)."""
+    for step in steps:
+        if str(step.get("step_type", "")).lower() == "einmaischen":
+            return float(step.get("temp_c", fallback_temp_c))  # type: ignore[arg-type]
+    if steps:
+        return float(steps[0].get("temp_c", fallback_temp_c))  # type: ignore[arg-type]
+    return float(fallback_temp_c)
+
+
+def calculate_strike_water_temp(
+    mash_in_target_temp_c: float,
+    grain_temp_c: float,
+    mash_water_l: float,
+    initial_grain_kg: float,
+) -> float:
+    """Calculate required strike water temperature for the grain mass added at mash-in."""
+    if mash_water_l <= 0.05 or initial_grain_kg <= 0.0:
+        return round(mash_in_target_temp_c, 1)
+    ratio = mash_water_l / initial_grain_kg
+    strike = (0.41 / ratio) * (mash_in_target_temp_c - grain_temp_c) + mash_in_target_temp_c
+    return round(strike, 1)
+
+
 # ---------------------------------------------------------------------------
-# Extended Mash Schedule Calculation (ramp times, infusion liters, decoction liters)
+# Extended Mash Schedule Calculation (KBH2-style: grain additions, infusion, decoction)
 # ---------------------------------------------------------------------------
 
 
@@ -258,6 +284,73 @@ class MashStepComputed:
     decoction_volume_l: float | None
     decoction_share_pct: float | None
     notes: str
+    strike_water_temp_c: float | None = None
+    added_grain_kg: float = 0.0
+    cumulative_grain_kg: float = 0.0
+    added_malt_names: tuple[str, ...] = ()
+    malt_target: str = "hauptmaische"
+    mash_volume_l: float = 0.0
+    decoction_form: str = "dickmaische"
+    decoction_rest_temp_c: float | None = None
+    decoction_rest_min: int | None = None
+    decoction_boil_min: int | None = None
+
+
+@dataclass(frozen=True)
+class MashTemperaturePoint:
+    min: int
+    main_temp_c: float
+    decoction_temp_c: float | None
+    label: str
+
+
+def _resolve_step_grain_kg(
+    steps: list[dict[str, object]],
+    total_grain_kg: float,
+    malt_step_weights: dict[int, list[tuple[str, float]]] | None = None,
+) -> tuple[list[float], list[tuple[str, ...]]]:
+    """Determine grain mass (kg) and malt names added at each mash step."""
+    n = len(steps)
+    if n == 0:
+        return [], []
+
+    # Priority 1: Explicit per-malt mash_step_index assignments (when any malt targets step > 0)
+    has_explicit_malt_steps = bool(
+        malt_step_weights and any(k > 0 and len(v) > 0 for k, v in malt_step_weights.items())
+    )
+    if has_explicit_malt_steps and malt_step_weights is not None:
+        kg_per_step = [0.0] * n
+        names_per_step: list[list[str]] = [[] for _ in range(n)]
+        for step_idx, entries in malt_step_weights.items():
+            clamped = max(0, min(n - 1, step_idx))
+            for m_name, m_kg in entries:
+                if m_kg > 0:
+                    kg_per_step[clamped] += m_kg
+                    names_per_step[clamped].append(m_name)
+        return [round(v, 3) for v in kg_per_step], [tuple(ns) for ns in names_per_step]
+
+    # Priority 2: Step-level manual grain_share_pct overrides
+    has_step_shares = any(step.get("grain_share_pct") is not None for step in steps)
+    if has_step_shares:
+        shares: list[float | None] = [
+            float(step["grain_share_pct"]) if step.get("grain_share_pct") is not None else None  # type: ignore[arg-type]
+            for step in steps
+        ]
+        assigned_other = sum(s for idx, s in enumerate(shares) if idx > 0 and s is not None)
+        if shares[0] is None:
+            shares[0] = max(0.0, 100.0 - assigned_other)
+        resolved_shares = [max(0.0, s or 0.0) for s in shares]
+        total_share = sum(resolved_shares)
+        norm = total_share if total_share > 0 else 100.0
+        kg_per_step = [round(total_grain_kg * (s / norm), 3) for s in resolved_shares]
+        return kg_per_step, [() for _ in range(n)]
+
+    # Default: 100% grain mashed in at step 0
+    default_kg = [round(total_grain_kg, 3)] + [0.0] * (n - 1)
+    default_names: list[tuple[str, ...]] = [()] * n
+    if malt_step_weights and 0 in malt_step_weights:
+        default_names[0] = tuple(name for name, kg in malt_step_weights[0] if kg > 0)
+    return default_kg, default_names
 
 
 def calculate_mash_schedule(
@@ -266,53 +359,117 @@ def calculate_mash_schedule(
     mash_water_l: float,
     mash_in_target_temp_c: float,
     default_ramp_rate_c_per_min: float = 1.0,
+    grain_temp_c: float = 20.0,
+    malt_step_weights: dict[int, list[tuple[str, float]]] | None = None,
 ) -> list[MashStepComputed]:
-    """Calculates timestamps, heating ramp times, infusion water volumes & decoction mash pulls."""
+    """Calculates timestamps, heating ramps, grain additions, infusion water & decoction pulls."""
     results: list[MashStepComputed] = []
-    current_temp = mash_in_target_temp_c
+    eff_start_temp = effective_mash_in_target_temp(steps, mash_in_target_temp_c)
+    current_temp = eff_start_temp
     current_water_l = max(0.1, mash_water_l)
-    grain_kg = max(0.0, total_grain_kg)
+    grain_kg_total = max(0.0, total_grain_kg)
+    step_grain_kg, step_malt_names = _resolve_step_grain_kg(steps, grain_kg_total, malt_step_weights)
+    cumulative_grain_kg = 0.0
     cursor_min = 0
 
-    for step in steps:
+    for idx, step in enumerate(steps):
         name = str(step.get("name", "Rast"))
         step_type = str(step.get("step_type", "temperatur"))
         target_temp = float(step.get("temp_c", 63.0))  # type: ignore[arg-type]
         duration = int(step.get("duration_min", 20))  # type: ignore[arg-type]
         ramp_rate = float(step.get("ramp_rate_c_per_min") or default_ramp_rate_c_per_min or 1.0)  # type: ignore[arg-type]
         infusion_temp = float(step.get("infusion_water_temp_c") or 98.0)  # type: ignore[arg-type]
+        infusion_override = step.get("infusion_water_l_override")
         decoction_boil = int(step.get("decoction_boil_min") or 15)  # type: ignore[arg-type]
+        decoction_rest_temp_raw = step.get("decoction_rest_temp_c")
+        decoction_rest_temp = (
+            float(decoction_rest_temp_raw) if decoction_rest_temp_raw is not None else None  # type: ignore[arg-type]
+        )
+        decoction_rest_min_raw = step.get("decoction_rest_min")
+        decoction_rest_min = (
+            int(decoction_rest_min_raw) if decoction_rest_min_raw is not None else None  # type: ignore[arg-type]
+        )
+        decoction_form = str(step.get("decoction_form") or "dickmaische")
+        decoction_share_override = step.get("decoction_share_override_pct")
+        malt_target = str(step.get("malt_target") or "hauptmaische")
         notes = str(step.get("notes", ""))
 
+        added_grain = step_grain_kg[idx] if idx < len(step_grain_kg) else 0.0
+        added_names = step_malt_names[idx] if idx < len(step_malt_names) else ()
+        prev_grain_kg = cumulative_grain_kg
+
+        strike_temp: float | None = None
         infusion_l: float | None = None
         decoction_l: float | None = None
         decoction_pct: float | None = None
 
         if step_type == "einmaischen":
+            cumulative_grain_kg += added_grain
+            strike_temp = calculate_strike_water_temp(
+                mash_in_target_temp_c=target_temp,
+                grain_temp_c=grain_temp_c,
+                mash_water_l=current_water_l,
+                initial_grain_kg=added_grain if added_grain > 0 else grain_kg_total,
+            )
             ramp_min = 0
         elif step_type == "infusion":
-            # Infusion mashing per Palmer: V_inf = (T2 - T1) * (0.41 * G + V_w) / (T_w - T2)
+            # Infusion mashing (Palmer / KBH): include thermal mass of any late grain addition
             delta = max(0.0, target_temp - current_temp)
+            heat_existing = delta * (0.41 * prev_grain_kg + current_water_l)
+            heat_new_grain = max(0.0, 0.41 * added_grain * (target_temp - grain_temp_c))
             denom = max(1.0, infusion_temp - target_temp)
-            infusion_l = round((delta * (0.41 * grain_kg + current_water_l)) / denom, 2)
+            if infusion_override is not None and float(infusion_override) > 0:  # type: ignore[arg-type]
+                infusion_l = round(float(infusion_override), 2)  # type: ignore[arg-type]
+            else:
+                infusion_l = round((heat_existing + heat_new_grain) / denom, 2)
             current_water_l += infusion_l
-            ramp_min = 3 if delta > 0 else 0
+            cumulative_grain_kg += added_grain
+            ramp_min = 3 if (delta > 0 or infusion_l > 0) else 0
         elif step_type == "dekoktion":
-            # Decoction (partial mash boiled at 100 °C): share f = (T2 - T1) / (100 - T1) * 1.15
+            form_factors = {
+                "dickmaische": 1.15,
+                "duennmaische": 1.08,
+                "laeutermaische": 1.05,
+            }
+            form_factor = form_factors.get(decoction_form.lower(), 1.15)
             delta = max(0.0, target_temp - current_temp)
             denom = max(5.0, 100.0 - current_temp)
-            share = min(0.75, (delta / denom) * 1.15)
-            mash_vol_l = current_water_l + grain_kg * 0.67
+            # If cold malt is added into main mash at this step, slightly more decoction heat is required
+            extra_share = 0.0
+            total_thermal_mass = max(1.0, 0.41 * prev_grain_kg + current_water_l)
+            if added_grain > 0 and malt_target != "teilmaische":
+                extra_heat = 0.41 * added_grain * max(0.0, target_temp - grain_temp_c)
+                extra_share = (extra_heat / (total_thermal_mass * denom)) * form_factor
+            if decoction_share_override is not None and float(decoction_share_override) > 0:  # type: ignore[arg-type]
+                share = min(0.85, float(decoction_share_override) / 100.0)  # type: ignore[arg-type]
+            else:
+                share = min(0.75, ((delta / denom) * form_factor) + extra_share)
+            cumulative_grain_kg += added_grain
+            mash_vol_l = current_water_l + cumulative_grain_kg * 0.67
             decoction_pct = round(share * 100.0, 1)
             decoction_l = round(mash_vol_l * share, 2)
-            # Heating decoction mash + boil time
-            ramp_min = max(10, round((100.0 - current_temp) / max(0.5, ramp_rate * 1.5)) + decoction_boil)
+            # Heating partial mash (optional saccharification rest + boil at 100 °C)
+            dec_rate = max(0.5, ramp_rate * 1.5)
+            if (
+                decoction_rest_temp is not None
+                and decoction_rest_min is not None
+                and decoction_rest_min > 0
+                and decoction_rest_temp > current_temp
+                and decoction_rest_temp < 100.0
+            ):
+                ramp_to_rest = round((decoction_rest_temp - current_temp) / dec_rate)
+                ramp_to_boil = round((100.0 - decoction_rest_temp) / dec_rate)
+                ramp_min = max(10, ramp_to_rest + decoction_rest_min + ramp_to_boil + decoction_boil)
+            else:
+                ramp_min = max(10, round((100.0 - current_temp) / dec_rate) + decoction_boil)
         else:
+            cumulative_grain_kg += added_grain
             delta = abs(target_temp - current_temp)
             ramp_min = round(delta / max(0.2, ramp_rate)) if delta >= 0.5 else 0
 
         start_min = cursor_min + ramp_min
         end_min = start_min + duration
+        mash_vol_now = round(current_water_l + cumulative_grain_kg * 0.67, 2)
         results.append(
             MashStepComputed(
                 name=name,
@@ -326,12 +483,338 @@ def calculate_mash_schedule(
                 decoction_volume_l=decoction_l,
                 decoction_share_pct=decoction_pct,
                 notes=notes,
+                strike_water_temp_c=strike_temp,
+                added_grain_kg=round(added_grain, 3),
+                cumulative_grain_kg=round(cumulative_grain_kg, 3),
+                added_malt_names=added_names,
+                malt_target=malt_target,
+                mash_volume_l=mash_vol_now,
+                decoction_form=decoction_form,
+                decoction_rest_temp_c=decoction_rest_temp,
+                decoction_rest_min=decoction_rest_min,
+                decoction_boil_min=decoction_boil if step_type == "dekoktion" else None,
             )
         )
         cursor_min = end_min
         current_temp = target_temp
 
     return results
+
+
+def calculate_mash_temperature_series(
+    computed_steps: list[MashStepComputed],
+    default_ramp_rate_c_per_min: float = 1.0,
+) -> list[MashTemperaturePoint]:
+    """Generate dual-curve mash temperature timeline (main mash + partial decoction mash)."""
+    if not computed_steps:
+        return []
+
+    points: list[MashTemperaturePoint] = []
+    first = computed_steps[0]
+    points.append(
+        MashTemperaturePoint(
+            min=0,
+            main_temp_c=first.temp_c,
+            decoction_temp_c=None,
+            label=first.name,
+        )
+    )
+
+    prev_temp = first.temp_c
+    prev_end = 0
+    dec_rate = max(0.5, (default_ramp_rate_c_per_min or 1.0) * 1.5)
+
+    for idx, s in enumerate(computed_steps):
+        if s.step_type == "dekoktion" and s.ramp_min > 0:
+            pull_start = prev_end
+            boil_min = max(0, s.decoction_boil_min or 15)
+            # Mark pull start: main mash stays at prev_temp, partial mash splits off
+            points.append(
+                MashTemperaturePoint(
+                    min=pull_start,
+                    main_temp_c=prev_temp,
+                    decoction_temp_c=prev_temp,
+                    label=f"{s.name} (Teilmaische ziehen)",
+                )
+            )
+            cursor = pull_start
+            if (
+                s.decoction_rest_temp_c is not None
+                and s.decoction_rest_min is not None
+                and s.decoction_rest_min > 0
+                and s.decoction_rest_temp_c > prev_temp
+                and s.decoction_rest_temp_c < 100.0
+            ):
+                ramp_to_rest = max(1, round((s.decoction_rest_temp_c - prev_temp) / dec_rate))
+                rest_start = min(s.start_min - boil_min - 1, cursor + ramp_to_rest)
+                rest_end = min(s.start_min - boil_min - 1, rest_start + s.decoction_rest_min)
+                if rest_start > cursor:
+                    points.append(
+                        MashTemperaturePoint(
+                            min=rest_start,
+                            main_temp_c=prev_temp,
+                            decoction_temp_c=round(s.decoction_rest_temp_c, 1),
+                            label=f"{s.name} (Teilmaische-Rast Start)",
+                        )
+                    )
+                if rest_end > rest_start:
+                    points.append(
+                        MashTemperaturePoint(
+                            min=rest_end,
+                            main_temp_c=prev_temp,
+                            decoction_temp_c=round(s.decoction_rest_temp_c, 1),
+                            label=f"{s.name} (Teilmaische-Rast Ende)",
+                        )
+                    )
+                cursor = rest_end
+
+            boil_start = max(cursor + 1, s.start_min - boil_min)
+            if boil_start < s.start_min:
+                points.append(
+                    MashTemperaturePoint(
+                        min=boil_start,
+                        main_temp_c=prev_temp,
+                        decoction_temp_c=100.0,
+                        label=f"{s.name} (Teilmaische kochen)",
+                    )
+                )
+            if s.start_min - 1 > boil_start:
+                points.append(
+                    MashTemperaturePoint(
+                        min=s.start_min - 1,
+                        main_temp_c=prev_temp,
+                        decoction_temp_c=100.0,
+                        label=f"{s.name} (Zubrühen)",
+                    )
+                )
+            # Rejoin main mash at target temp
+            points.append(
+                MashTemperaturePoint(
+                    min=s.start_min,
+                    main_temp_c=s.temp_c,
+                    decoction_temp_c=s.temp_c,
+                    label=f"{s.name} (Start)",
+                )
+            )
+            if s.end_min > s.start_min:
+                points.append(
+                    MashTemperaturePoint(
+                        min=s.end_min,
+                        main_temp_c=s.temp_c,
+                        decoction_temp_c=None,
+                        label=f"{s.name} (Ende)",
+                    )
+                )
+        else:
+            if idx > 0 or s.start_min > 0:
+                points.append(
+                    MashTemperaturePoint(
+                        min=s.start_min,
+                        main_temp_c=s.temp_c,
+                        decoction_temp_c=None,
+                        label=f"{s.name} (Start)",
+                    )
+                )
+            if s.end_min > s.start_min:
+                points.append(
+                    MashTemperaturePoint(
+                        min=s.end_min,
+                        main_temp_c=s.temp_c,
+                        decoction_temp_c=None,
+                        label=f"{s.name} (Ende)",
+                    )
+                )
+
+        prev_temp = s.temp_c
+        prev_end = s.end_min
+
+    return points
+
+
+# ---------------------------------------------------------------------------
+# Vessel Geometry, Dipstick Fill Heights & Chronological Volume Timeline
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class VolumeTimelinePoint:
+    time_min: int
+    phase: str
+    label: str
+    vessel: str  # maischebottich | sudpfanne | gaerfass
+    volume_l: float
+    temp_c: float
+    fill_height_cm: float | None
+    rim_distance_cm: float | None
+
+
+def calculate_vessel_dipstick(
+    volume_l: float,
+    diameter_cm: float | None,
+    height_cm: float | None = None,
+) -> tuple[float | None, float | None, float | None]:
+    """Calculate cylindrical fill height (cm from bottom), rim distance (cm from top), and L/cm."""
+    if diameter_cm is None or diameter_cm <= 0:
+        return None, None, None
+    radius_cm = diameter_cm / 2.0
+    area_cm2 = math.pi * (radius_cm**2)
+    liters_per_cm = area_cm2 / 1000.0
+    if liters_per_cm <= 0:
+        return None, None, None
+    fill_cm = max(0.0, volume_l / liters_per_cm)
+    rim_cm = (height_cm - fill_cm) if (height_cm is not None and height_cm > 0) else None
+    return (
+        round(fill_cm, 1),
+        round(rim_cm, 1) if rim_cm is not None else None,
+        round(liters_per_cm, 3),
+    )
+
+
+def calculate_volume_timeline(
+    *,
+    water_balance: WaterBalance,
+    mash_schedule: list[MashStepComputed],
+    boil_time_min: int,
+    target_volume_l: float,
+    mash_tun_diameter_cm: float | None = None,
+    mash_tun_height_cm: float | None = None,
+    boil_kettle_diameter_cm: float | None = None,
+    boil_kettle_height_cm: float | None = None,
+) -> list[VolumeTimelinePoint]:
+    """Build chronological brew-day volume & dipstick fill-height timeline for easy gauging."""
+    eff_mash_dia = mash_tun_diameter_cm or boil_kettle_diameter_cm
+    eff_mash_h = mash_tun_height_cm if mash_tun_diameter_cm else boil_kettle_height_cm
+
+    def _pt(
+        time_min: int,
+        phase: str,
+        label: str,
+        vessel: str,
+        vol_l: float,
+        temp_c: float,
+    ) -> VolumeTimelinePoint:
+        if vessel == "maischebottich":
+            fill_cm, rim_cm, _ = calculate_vessel_dipstick(vol_l, eff_mash_dia, eff_mash_h)
+        elif vessel == "sudpfanne":
+            fill_cm, rim_cm, _ = calculate_vessel_dipstick(
+                vol_l, boil_kettle_diameter_cm, boil_kettle_height_cm
+            )
+        else:
+            fill_cm, rim_cm = None, None
+        return VolumeTimelinePoint(
+            time_min=time_min,
+            phase=phase,
+            label=label,
+            vessel=vessel,
+            volume_l=round(max(0.0, vol_l), 2),
+            temp_c=round(temp_c, 1),
+            fill_height_cm=fill_cm,
+            rim_distance_cm=rim_cm,
+        )
+
+    pts: list[VolumeTimelinePoint] = [
+        _pt(
+            0,
+            "hauptguss",
+            "Hauptguss (Einmaischwasser)",
+            "maischebottich",
+            water_balance.mash_water_l,
+            water_balance.strike_temp_c,
+        )
+    ]
+
+    last_mash_vol = water_balance.mash_volume_l
+    if mash_schedule:
+        first = mash_schedule[0]
+        last_mash_vol = first.mash_volume_l
+        pts.append(
+            _pt(
+                max(1, first.start_min),
+                "einmaischen",
+                first.name,
+                "maischebottich",
+                first.mash_volume_l,
+                first.temp_c,
+            )
+        )
+        for s in mash_schedule[1:]:
+            if s.step_type == "dekoktion" and s.decoction_volume_l:
+                pull_min = max(pts[-1].time_min + 1, s.start_min - max(2, s.ramp_min // 2))
+                pts.append(
+                    _pt(
+                        pull_min,
+                        "dekoktion_abzug",
+                        f"{s.name} (Teilmaische gezogen)",
+                        "maischebottich",
+                        max(0.0, last_mash_vol - s.decoction_volume_l),
+                        s.temp_c,
+                    )
+                )
+            if abs(s.mash_volume_l - last_mash_vol) >= 0.05 or s.step_type in ("infusion", "dekoktion"):
+                pts.append(
+                    _pt(
+                        max(pts[-1].time_min + 1, s.start_min),
+                        "maische",
+                        s.name,
+                        "maischebottich",
+                        s.mash_volume_l,
+                        s.temp_c,
+                    )
+                )
+                last_mash_vol = s.mash_volume_l
+        mash_end = max(pts[-1].time_min + 1, mash_schedule[-1].end_min)
+        if mash_end > pts[-1].time_min:
+            pts.append(
+                _pt(
+                    mash_end,
+                    "maischende",
+                    "Abmaischen / Maischende",
+                    "maischebottich",
+                    last_mash_vol,
+                    mash_schedule[-1].temp_c,
+                )
+            )
+    else:
+        mash_end = 60
+        pts.append(_pt(1, "einmaischen", "Maische", "maischebottich", last_mash_vol, 65.0))
+        pts.append(_pt(mash_end, "maischende", "Maischende", "maischebottich", last_mash_vol, 78.0))
+
+    # Lautering (~30 min) -> Pre-boil volume (hot, ~100 °C)
+    boil_start = mash_end + 30
+    pts.append(
+        _pt(
+            boil_start,
+            "pfannevoll",
+            "Pfannevoll (Kochbeginn, 100 °C)",
+            "sudpfanne",
+            water_balance.pre_boil_volume_l,
+            100.0,
+        )
+    )
+    # End of boil -> Post-boil hot volume
+    boil_end = boil_start + max(1, boil_time_min)
+    pts.append(
+        _pt(
+            boil_end,
+            "kochende",
+            "Kochende (Ausschlagwürze heiß)",
+            "sudpfanne",
+            water_balance.post_boil_hot_volume_l,
+            100.0,
+        )
+    )
+    # Whirlpool & chilling (~20 min) -> Cold wort into fermenter
+    pts.append(
+        _pt(
+            boil_end + 20,
+            "anstellwuerze",
+            "Anstellwürze (kalt, 20 °C)",
+            "gaerfass",
+            target_volume_l,
+            20.0,
+        )
+    )
+    return pts
 
 
 # ---------------------------------------------------------------------------
@@ -492,6 +975,24 @@ class WaterChemistryResult:
     sulfate_to_chloride_ratio: float
     estimated_mash_ph: float
     balance_label: str
+
+
+def blend_water_ions(
+    primary: tuple[float, float, float, float, float, float],
+    secondary: tuple[float, float, float, float, float, float],
+    secondary_ratio_pct: float,
+) -> tuple[float, float, float, float, float, float]:
+    """Linearly blend two water profiles (Ca, Mg, Na, SO4, Cl, HCO3) by secondary share (0-100%)."""
+    w2 = max(0.0, min(1.0, secondary_ratio_pct / 100.0))
+    w1 = 1.0 - w2
+    return (
+        round(primary[0] * w1 + secondary[0] * w2, 2),
+        round(primary[1] * w1 + secondary[1] * w2, 2),
+        round(primary[2] * w1 + secondary[2] * w2, 2),
+        round(primary[3] * w1 + secondary[3] * w2, 2),
+        round(primary[4] * w1 + secondary[4] * w2, 2),
+        round(primary[5] * w1 + secondary[5] * w2, 2),
+    )
 
 
 def calculate_residual_alkalinity_dh(

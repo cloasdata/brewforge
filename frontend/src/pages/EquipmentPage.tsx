@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Flame, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Check, Flame, Pencil, Plus, Ruler, Trash2, Zap } from "lucide-react";
 import {
   useCreateEquipment,
   useDeleteEquipment,
@@ -27,6 +27,10 @@ const EMPTY_EQ = {
   grain_absorption_l_per_kg: 0.96,
   mash_tun_volume_l: 30,
   boil_kettle_volume_l: 35,
+  mash_tun_diameter_cm: null as number | null,
+  mash_tun_height_cm: null as number | null,
+  boil_kettle_diameter_cm: null as number | null,
+  boil_kettle_height_cm: null as number | null,
   whirlpool_isomerization_min: 10,
   heating_rate_c_per_min: 1.0,
   cooling_shrinkage_pct: 4.0,
@@ -47,6 +51,9 @@ export function EquipmentPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY_EQ);
+  const [dipstickEq, setDipstickEq] = useState<Equipment | null>(null);
+  const [dipstickVessel, setDipstickVessel] = useState<"kettle" | "mash">("kettle");
+  const [dipstickStepL, setDipstickStepL] = useState(5);
 
   const openNew = () => {
     setEditingId(null);
@@ -66,6 +73,10 @@ export function EquipmentPage() {
       grain_absorption_l_per_kg: eq.grain_absorption_l_per_kg,
       mash_tun_volume_l: eq.mash_tun_volume_l,
       boil_kettle_volume_l: eq.boil_kettle_volume_l,
+      mash_tun_diameter_cm: eq.mash_tun_diameter_cm,
+      mash_tun_height_cm: eq.mash_tun_height_cm,
+      boil_kettle_diameter_cm: eq.boil_kettle_diameter_cm,
+      boil_kettle_height_cm: eq.boil_kettle_height_cm,
       whirlpool_isomerization_min: eq.whirlpool_isomerization_min,
       heating_rate_c_per_min: eq.heating_rate_c_per_min,
       cooling_shrinkage_pct: eq.cooling_shrinkage_pct,
@@ -136,6 +147,20 @@ export function EquipmentPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
                           <Check className="h-3 w-3" /> {tr("Standard", "Default")}
                         </span>
+                      )}
+                      {(eq.boil_kettle_diameter_cm || eq.mash_tun_diameter_cm) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          title={tr("Peiltabelle anzeigen", "Show dipstick table")}
+                          onClick={() => {
+                            setDipstickVessel(eq.boil_kettle_diameter_cm ? "kettle" : "mash");
+                            setDipstickStepL(eq.boil_kettle_volume_l > 60 ? 5 : 2);
+                            setDipstickEq(eq);
+                          }}
+                        >
+                          <Ruler className="h-3.5 w-3.5" /> {tr("Peiltabelle", "Dipstick")}
+                        </Button>
                       )}
                       <Button size="sm" variant="ghost" onClick={() => openEdit(eq)}>
                         <Pencil className="h-3.5 w-3.5" />
@@ -236,6 +261,24 @@ export function EquipmentPage() {
                     </div>
                   </div>
                 </div>
+                {(eq.boil_kettle_diameter_cm || eq.mash_tun_diameter_cm) && (
+                  <div className="border-t border-stone-100 dark:border-stone-800 px-5 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-stone-600 dark:text-stone-400">
+                    {eq.boil_kettle_diameter_cm && (
+                      <span className="tabular-nums">
+                        <strong>{tr("Sudpfanne", "Kettle")}:</strong> Ø {formatNum(eq.boil_kettle_diameter_cm, 1)} cm
+                        {eq.boil_kettle_height_cm ? ` × H ${formatNum(eq.boil_kettle_height_cm, 1)} cm` : ""} (
+                        {formatNum((Math.PI * (eq.boil_kettle_diameter_cm / 2) ** 2) / 1000, 2)} L/cm)
+                      </span>
+                    )}
+                    {eq.mash_tun_diameter_cm && (
+                      <span className="tabular-nums">
+                        <strong>{tr("Maischebottich", "Mash Tun")}:</strong> Ø {formatNum(eq.mash_tun_diameter_cm, 1)} cm
+                        {eq.mash_tun_height_cm ? ` × H ${formatNum(eq.mash_tun_height_cm, 1)} cm` : ""} (
+                        {formatNum((Math.PI * (eq.mash_tun_diameter_cm / 2) ** 2) / 1000, 2)} L/cm)
+                      </span>
+                    )}
+                  </div>
+                )}
                 {eq.notes && (
                   <div className="border-t border-stone-100 dark:border-stone-800 px-5 py-3 text-xs text-stone-500 dark:text-stone-400">
                     {eq.notes}
@@ -337,6 +380,88 @@ export function EquipmentPage() {
             </Field>
           </div>
 
+          <div className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/40 dark:bg-sky-950/20 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-900 dark:text-sky-300">
+                <Ruler className="h-3.5 w-3.5" />
+                {tr(
+                  "Gefäß-Geometrie für Peilung & Peiltabelle (optional)",
+                  "Vessel Geometry for Dipstick Gauging & Table (optional)"
+                )}
+              </div>
+              {form.boil_kettle_diameter_cm ? (
+                <span className="text-[11px] font-semibold tabular-nums text-sky-700 dark:text-sky-400">
+                  {tr("Pfanne", "Kettle")}:{" "}
+                  {formatNum((Math.PI * (form.boil_kettle_diameter_cm / 2) ** 2) / 1000, 2)} L/cm
+                </span>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <Field label={tr("Sudpfanne Ø (cm)", "Kettle Ø (cm)")}>
+                <Input
+                  type="number"
+                  step="0.5"
+                  placeholder="35"
+                  value={form.boil_kettle_diameter_cm ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      boil_kettle_diameter_cm: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label={tr("Sudpfanne H (cm)", "Kettle H (cm)")}
+                hint={tr("Für Rand-Abstand", "For rim distance")}
+              >
+                <Input
+                  type="number"
+                  step="0.5"
+                  placeholder="36"
+                  value={form.boil_kettle_height_cm ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      boil_kettle_height_cm: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label={tr("Maische Ø (cm)", "Mash Tun Ø (cm)")}
+                hint={tr("Leer = Pfanne", "Empty = Kettle")}
+              >
+                <Input
+                  type="number"
+                  step="0.5"
+                  placeholder={form.boil_kettle_diameter_cm ? String(form.boil_kettle_diameter_cm) : "35"}
+                  value={form.mash_tun_diameter_cm ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      mash_tun_diameter_cm: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </Field>
+              <Field label={tr("Maische H (cm)", "Mash Tun H (cm)")}>
+                <Input
+                  type="number"
+                  step="0.5"
+                  placeholder={form.boil_kettle_height_cm ? String(form.boil_kettle_height_cm) : "36"}
+                  value={form.mash_tun_height_cm ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      mash_tun_height_cm: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          </div>
+
           <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 p-3 space-y-3">
             <div className="text-xs font-semibold text-amber-900 dark:text-amber-300">
               {tr(
@@ -432,6 +557,137 @@ export function EquipmentPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Dipstick / Peiltabelle Modal */}
+      {dipstickEq && (() => {
+        const useMash =
+          dipstickVessel === "mash" && Boolean(dipstickEq.mash_tun_diameter_cm);
+        const dia = useMash
+          ? dipstickEq.mash_tun_diameter_cm!
+          : (dipstickEq.boil_kettle_diameter_cm ?? dipstickEq.mash_tun_diameter_cm ?? 35);
+        const height = useMash
+          ? dipstickEq.mash_tun_height_cm
+          : dipstickEq.boil_kettle_height_cm;
+        const maxVol = useMash ? dipstickEq.mash_tun_volume_l : dipstickEq.boil_kettle_volume_l;
+        const lPerCm = (Math.PI * (dia / 2) ** 2) / 1000;
+        const shrinkFactor = Math.max(0.85, 1 - dipstickEq.cooling_shrinkage_pct / 100);
+        const rows: Array<{
+          vol: number;
+          hCold: number;
+          rimCold: number | null;
+          hHot: number;
+          rimHot: number | null;
+        }> = [];
+        for (let v = dipstickStepL; v <= maxVol + 0.01; v += dipstickStepL) {
+          const hCold = v / lPerCm;
+          const hHot = (v / shrinkFactor) / lPerCm;
+          rows.push({
+            vol: v,
+            hCold,
+            rimCold: height ? height - hCold : null,
+            hHot,
+            rimHot: height ? height - hHot : null,
+          });
+        }
+        return (
+          <Modal
+            open={Boolean(dipstickEq)}
+            title={`${tr("Peiltabelle", "Dipstick Table")} – ${dipstickEq.name}`}
+            onClose={() => setDipstickEq(null)}
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  {dipstickEq.boil_kettle_diameter_cm && (
+                    <Button
+                      size="sm"
+                      variant={dipstickVessel === "kettle" ? "primary" : "secondary"}
+                      onClick={() => setDipstickVessel("kettle")}
+                    >
+                      {tr("Sudpfanne", "Boil Kettle")} (Ø {formatNum(dipstickEq.boil_kettle_diameter_cm, 1)} cm)
+                    </Button>
+                  )}
+                  {dipstickEq.mash_tun_diameter_cm && (
+                    <Button
+                      size="sm"
+                      variant={dipstickVessel === "mash" ? "primary" : "secondary"}
+                      onClick={() => setDipstickVessel("mash")}
+                    >
+                      {tr("Maischebottich", "Mash Tun")} (Ø {formatNum(dipstickEq.mash_tun_diameter_cm, 1)} cm)
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-stone-500">{tr("Schritt:", "Step:")}</span>
+                  {[1, 2, 5, 10].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setDipstickStepL(s)}
+                      className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                        dipstickStepL === s
+                          ? "bg-[var(--bf-primary)] text-[var(--bf-primary-fg)]"
+                          : "bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
+                      }`}
+                    >
+                      {s} L
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="text-xs text-stone-500 dark:text-stone-400">
+                Ø {formatNum(dia, 1)} cm
+                {height ? ` × H ${formatNum(height, 1)} cm` : ""} ·{" "}
+                <strong>{formatNum(lPerCm, 3)} L/cm</strong> ({formatNum(1 / lPerCm, 2)} cm/L) ·{" "}
+                {tr(
+                  `Wärmeausdehnung 100 °C (+${formatNum(dipstickEq.cooling_shrinkage_pct, 1)} %)`,
+                  `Thermal expansion at 100 °C (+${formatNum(dipstickEq.cooling_shrinkage_pct, 1)}%)`
+                )}
+              </div>
+
+              <div className="max-h-80 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-800">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+                    <tr>
+                      <th className="px-3 py-2 text-left">{tr("Volumen (20 °C)", "Volume (20 °C)")}</th>
+                      <th className="px-3 py-2 text-right">{tr("Höhe 20 °C", "Height 20 °C")}</th>
+                      {height && (
+                        <th className="px-3 py-2 text-right">{tr("v. Rand 20 °C", "From Rim 20 °C")}</th>
+                      )}
+                      <th className="px-3 py-2 text-right">{tr("Höhe 100 °C", "Height 100 °C")}</th>
+                      {height && (
+                        <th className="px-3 py-2 text-right">{tr("v. Rand 100 °C", "From Rim 100 °C")}</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100 dark:divide-stone-800 tabular-nums">
+                    {rows.map((r) => (
+                      <tr key={r.vol} className="hover:bg-stone-50 dark:hover:bg-stone-800/40">
+                        <td className="px-3 py-1.5 font-semibold">{formatNum(r.vol, 0)} L</td>
+                        <td className="px-3 py-1.5 text-right">{formatNum(r.hCold, 1)} cm</td>
+                        {height && (
+                          <td className="px-3 py-1.5 text-right text-sky-700 dark:text-sky-400">
+                            {r.rimCold !== null ? `${formatNum(r.rimCold, 1)} cm` : "–"}
+                          </td>
+                        )}
+                        <td className="px-3 py-1.5 text-right text-amber-700 dark:text-amber-400">
+                          {formatNum(r.hHot, 1)} cm
+                        </td>
+                        {height && (
+                          <td className="px-3 py-1.5 text-right text-amber-700 dark:text-amber-400">
+                            {r.rimHot !== null ? `${formatNum(r.rimHot, 1)} cm` : "–"}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

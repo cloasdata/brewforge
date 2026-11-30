@@ -42,9 +42,10 @@ frontend/src/
    - All source code, identifiers, comments, docstrings, OpenAPI tags, scripts, and docs MUST be written in **English**.
    - All React UI text MUST support both German and English via `useI18n()` (`dict` + `tr(de, en)`).
    - Keep existing API JSON field names and enum string literals backwards-compatible unless performing a planned migration.
-2. **Database Agnosticism:**
+2. **Database Agnosticism & Production Data Preservation:**
    - All models inherit from `Base` (`backend/src/brewforge/db/base.py`).
    - Avoid SQLite-only or Postgres-only SQL functions; verify new schemas work with both `sqlite+aiosqlite` and `postgresql+asyncpg` (covered automatically by CI).
+   - **Live production databases exist:** Never drop/reset user data on upgrade. Every new column or table MUST include a portable, idempotent incremental migration in `backend/src/brewforge/db/session.py` (`_ensure_incremental_columns`) with safe defaults and coverage in `backend/tests/test_migrations.py`.
 3. **Brewing Physics Integrity (`services/brewing_math.py`):**
    - Preserve dual calculation modes: `target_og` ↔ `free_grain` and `target_ibu` ↔ `grams` (with seamless value carry-over on mode switches).
    - Underlet water (`underlet_water_l`) acts as negative sparge water in mash/sparge balance.

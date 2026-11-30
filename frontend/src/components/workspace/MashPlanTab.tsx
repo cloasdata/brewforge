@@ -1,26 +1,35 @@
 import { useState } from "react";
-import { GripVertical, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Flame, GripVertical, Plus, Ruler, Sparkles, Trash2, Wheat } from "lucide-react";
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import type { BrewableEntity, MashStepItem, MashStepType } from "../../api/types";
+import type {
+  BrewableEntity,
+  DecoctionForm,
+  MaltTarget,
+  MashStepItem,
+  MashStepType,
+} from "../../api/types";
 import { useI18n } from "../../context/I18nContext";
 import { formatNum } from "../../utils/brewing";
 import { Button, Card, CardHeader, Field, Input, KpiTile, Select } from "../ui/primitives";
 
 function buildMashPresets(
   tr: (deText: string, enText: string) => string
-): Record<string, { label: string; mashIn: number; steps: MashStepItem[] }> {
+): Record<string, { label: string; steps: MashStepItem[] }> {
   return {
     kombirast: {
       label: tr("Kombirast (67 °C)", "Single Infusion (67 °C)"),
-      mashIn: 67,
       steps: [
         {
           name: tr("Einmaischen", "Mash-In"),
@@ -30,6 +39,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
         {
@@ -40,6 +51,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: tr("Jodprobe am Ende", "Iodine test at end"),
         },
         {
@@ -50,13 +63,14 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: tr("15 min Läuterruhe", "15 min vorlauf rest"),
         },
       ],
     },
     hochkurz: {
       label: tr("Hochkurzmaische (63°/72°/78°)", "Hochkurz Step Mash (63°/72°/78°)"),
-      mashIn: 63,
       steps: [
         {
           name: tr("Einmaischen", "Mash-In"),
@@ -66,6 +80,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
         {
@@ -76,7 +92,9 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
-          notes: tr("Vergärbare Zucker", "Fermentable sugars"),
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
+          notes: tr("Beta-Amylase (vergärbare Zucker)", "Beta-amylase (fermentable sugars)"),
         },
         {
           name: tr("Verzuckerungsrast", "Saccharification Rest"),
@@ -86,7 +104,9 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
-          notes: tr("Jodprobe durchführen", "Perform iodine test"),
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
+          notes: tr("Alpha-Amylase – Jodprobe durchführen", "Alpha-amylase – perform iodine test"),
         },
         {
           name: tr("Abmaischen", "Mash-Out"),
@@ -96,13 +116,14 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
       ],
     },
     weizen_infusion: {
-      label: tr("Weißbier + Infusion (45°/63°/72°)", "Wheat Beer + Infusion (45°/63°/72°)"),
-      mashIn: 45,
+      label: tr("Weißbier + Zubrühen (45°/63°/72°)", "Wheat Beer + Infusion (45°/63°/72°)"),
       steps: [
         {
           name: tr("Ferulasäurerast", "Ferulic Acid Rest"),
@@ -112,6 +133,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: tr("Nelkenaroma", "Clove aroma"),
         },
         {
@@ -122,6 +145,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: tr("Mit kochendem Wasser zubrühen", "Infuse with boiling water"),
         },
         {
@@ -132,6 +157,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
         {
@@ -142,13 +169,14 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
       ],
     },
     dekoktion: {
-      label: tr("Einmaisch-Dekoktion (55°/64°/72°)", "Decoction Mash (55°/64°/72°)"),
-      mashIn: 55,
+      label: tr("Zweimaisch-Dekoktion (55°/64°/72°)", "Double Decoction (55°/64°/72°)"),
       steps: [
         {
           name: tr("Einmaischen / Eiweißrast", "Mash-In / Protein Rest"),
@@ -158,17 +186,23 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
         {
           name: tr("Maltoserast (Dickmaische)", "Maltose Rest (Thick Decoction)"),
           step_type: "dekoktion",
           temp_c: 64,
-          duration_min: 30,
+          duration_min: 25,
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
+          decoction_rest_temp_c: 72,
+          decoction_rest_min: 15,
           decoction_boil_min: 15,
-          notes: tr("Dickmaische 15 min kochen", "Boil thick mash for 15 min"),
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
+          notes: tr("Dickmaische 15 min bei 72 °C rasten, dann 15 min kochen", "Rest thick mash 15 min at 72 °C, then boil 15 min"),
         },
         {
           name: tr("Verzuckerung (Dünnmaische)", "Saccharification (Thin Decoction)"),
@@ -177,7 +211,11 @@ function buildMashPresets(
           duration_min: 20,
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
+          decoction_rest_temp_c: null,
+          decoction_rest_min: null,
           decoction_boil_min: 10,
+          decoction_form: "duennmaische",
+          malt_target: "hauptmaische",
           notes: tr("Jodnormalität prüfen", "Check iodine conversion"),
         },
         {
@@ -188,6 +226,8 @@ function buildMashPresets(
           ramp_rate_c_per_min: null,
           infusion_water_temp_c: 98,
           decoction_boil_min: 15,
+          decoction_form: "dickmaische",
+          malt_target: "hauptmaische",
           notes: "",
         },
       ],
@@ -205,15 +245,26 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const wb = draft.calculations.water_balance;
   const schedule = draft.calculations.mash_schedule;
+  const tempSeries = draft.calculations.mash_temperature_series ?? [];
+  const volumeTimeline = draft.calculations.volume_timeline ?? [];
   const mashPresets = buildMashPresets(tr);
 
-  const chartPoints: Array<{ min: number; temp: number; label: string }> = [
-    { min: 0, temp: draft.mash_in_target_temp_c, label: tr("Start", "Start") },
-  ];
-  for (const s of schedule) {
-    chartPoints.push({ min: s.start_min, temp: s.temp_c, label: `${s.name} (${tr("Start", "Start")})` });
-    chartPoints.push({ min: s.end_min, temp: s.temp_c, label: `${s.name} (${tr("Ende", "End")})` });
-  }
+  const hasDecoction =
+    draft.mash_steps.some((s) => s.step_type === "dekoktion") ||
+    tempSeries.some((p) => p.decoction_temp_c !== null);
+
+  const hasDipstickData = volumeTimeline.some((p) => p.fill_height_cm !== null);
+  const hasRimData = volumeTimeline.some((p) => p.rim_distance_cm !== null);
+
+  const hasExplicitMaltSteps = draft.malts.some(
+    (m) => m.mash_step_index !== null && m.mash_step_index !== undefined && m.mash_step_index > 0
+  );
+
+  const vesselLabel = (vessel: string) => {
+    if (vessel === "maischebottich") return tr("Maischebottich", "Mash Tun");
+    if (vessel === "sudpfanne") return tr("Sudpfanne", "Boil Kettle");
+    return tr("Gärfass", "Fermenter");
+  };
 
   return (
     <div className="space-y-6">
@@ -237,7 +288,10 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
         <KpiTile
           label={tr("Einmaischwasser", "Strike Water")}
           value={`${formatNum(wb.strike_temp_c, 1)} °C`}
-          sub={`${tr("Ziel", "Target")} ${formatNum(draft.mash_in_target_temp_c, 0)} °C`}
+          sub={`${tr("Ziel lt. Maischplan", "Plan target")} ${formatNum(
+            wb.mash_in_target_temp_c ?? draft.mash_in_target_temp_c,
+            1
+          )} °C`}
         />
         <KpiTile
           label={tr("Maischevolumen", "Mash Volume")}
@@ -251,16 +305,16 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
         />
       </div>
 
-      {/* Water & Equipment Parameters */}
+      {/* Water & Heating Parameters (Mash-in target temp is set directly in the Mash Schedule!) */}
       <Card>
         <CardHeader
-          title={tr("Einmaisch-, Vorlagewasser- & Aufheizparameter", "Mash-In, Underlet & Heating Parameters")}
+          title={tr("Wasser-, Malz- & Aufheizparameter", "Water, Grain & Heating Parameters")}
           subtitle={tr(
-            "Vorlagewasser im Läuterbottich wird automatisch vom Nachguss abgezogen",
-            "Underlet water in the lauter tun is automatically subtracted from sparge water"
+            "Die Einmaisch-Zieltemperatur wird direkt im Maischplan (Schritt „Einmaischen“) festgelegt – die Vorlauftemperatur berechnet sich daraus automatisch",
+            'Mash-in target temperature is set directly in the Mash Schedule ("Mash-In" step) — strike water temp is computed automatically'
           )}
         />
-        <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <Field label={tr("Hauptguss-Verh. (L/kg)", "Mash Ratio (L/kg)")}>
             <Input
               type="number"
@@ -278,16 +332,6 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
               value={draft.underlet_water_l}
               onChange={(e) =>
                 onChange({ underlet_water_l: Number(e.target.value) } as Partial<T>)
-              }
-            />
-          </Field>
-          <Field label={tr("Einmaisch-Ziel (°C)", "Mash-In Target (°C)")}>
-            <Input
-              type="number"
-              step="0.5"
-              value={draft.mash_in_target_temp_c}
-              onChange={(e) =>
-                onChange({ mash_in_target_temp_c: Number(e.target.value) } as Partial<T>)
               }
             />
           </Field>
@@ -322,7 +366,7 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
         </div>
       </Card>
 
-      {/* Advanced Rest Editor + Presets */}
+      {/* KBH2-Style Mash Schedule Editor + Presets */}
       <Card>
         <CardHeader
           title={`${tr("Maischplan", "Mash Schedule")} (${draft.calculations.total_mash_time_min} ${tr(
@@ -330,19 +374,20 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
             "min total incl. heating"
           )})`}
           subtitle={tr(
-            "Unterstützt Direktbeheizung, Infusion (berechnet Zubrüh-Liter) & Dekoktion (berechnet Teilmaische)",
-            "Supports direct heat, infusion (calculates boiling water volume) & decoction (calculates pull volume)"
+            "Nah an Kleiner Brauhelfer: Einmaischen, Temperaturrast, Zubrühen, Dekoktion (inkl. Teilmaische-Rast) & spätere Malzzugaben",
+            "KBH2-style workflow: Mash-In, Temperature Rest, Infusion, Decoction (incl. partial mash rest) & staged malt additions"
           )}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Select
-                className="w-56 text-xs"
+                className="w-60 text-xs"
                 value=""
                 onChange={(e) => {
                   const preset = mashPresets[e.target.value];
                   if (preset) {
+                    const firstTemp = preset.steps[0]?.temp_c ?? 57;
                     onChange({
-                      mash_in_target_temp_c: preset.mashIn,
+                      mash_in_target_temp_c: firstTemp,
                       mash_steps: preset.steps,
                     } as Partial<T>);
                   }
@@ -368,14 +413,21 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                         duration_min: 20,
                         ramp_rate_c_per_min: null,
                         infusion_water_temp_c: 98,
+                        infusion_water_l_override: null,
                         decoction_boil_min: 15,
+                        decoction_rest_temp_c: null,
+                        decoction_rest_min: null,
+                        decoction_form: "dickmaische",
+                        decoction_share_override_pct: null,
+                        grain_share_pct: null,
+                        malt_target: "hauptmaische",
                         notes: "",
                       },
                     ],
                   } as Partial<T>)
                 }
               >
-                <Plus className="h-3.5 w-3.5" /> {tr("Rast", "Rest")}
+                <Plus className="h-3.5 w-3.5" /> {tr("Schritt", "Step")}
               </Button>
             </div>
           }
@@ -383,6 +435,22 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
         <div className="p-4 space-y-3">
           {draft.mash_steps.map((s, idx) => {
             const comp = schedule[idx];
+            const updateStep = (patch: Partial<MashStepItem>) => {
+              const upd = [...draft.mash_steps];
+              upd[idx] = { ...s, ...patch };
+              const nextPatch: Partial<T> = { mash_steps: upd } as Partial<T>;
+              if (
+                (patch.temp_c !== undefined || patch.step_type !== undefined) &&
+                (upd[idx].step_type === "einmaischen" || idx === 0)
+              ) {
+                const firstMashIn = upd.find((st) => st.step_type === "einmaischen") ?? upd[0];
+                if (firstMashIn) {
+                  nextPatch.mash_in_target_temp_c = firstMashIn.temp_c;
+                }
+              }
+              onChange(nextPatch);
+            };
+
             return (
               <div
                 key={idx}
@@ -403,26 +471,17 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                 <div className="grid grid-cols-12 gap-2 items-center">
                   <div className="col-span-1 flex items-center gap-1 text-stone-400 cursor-grab">
                     <GripVertical className="h-4 w-4" />
-                    <span className="text-xs font-bold text-amber-700">{idx + 1}.</span>
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                      {idx + 1}.
+                    </span>
                   </div>
                   <div className="col-span-3">
-                    <Input
-                      value={s.name}
-                      onChange={(e) => {
-                        const upd = [...draft.mash_steps];
-                        upd[idx] = { ...s, name: e.target.value };
-                        onChange({ mash_steps: upd } as Partial<T>);
-                      }}
-                    />
+                    <Input value={s.name} onChange={(e) => updateStep({ name: e.target.value })} />
                   </div>
                   <div className="col-span-3">
                     <Select
                       value={s.step_type}
-                      onChange={(e) => {
-                        const upd = [...draft.mash_steps];
-                        upd[idx] = { ...s, step_type: e.target.value as MashStepType };
-                        onChange({ mash_steps: upd } as Partial<T>);
-                      }}
+                      onChange={(e) => updateStep({ step_type: e.target.value as MashStepType })}
                     >
                       {Object.entries(dict.mashStepType).map(([k, lbl]) => (
                         <option key={k} value={k}>
@@ -437,11 +496,7 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                         type="number"
                         step="0.5"
                         value={s.temp_c}
-                        onChange={(e) => {
-                          const upd = [...draft.mash_steps];
-                          upd[idx] = { ...s, temp_c: Number(e.target.value) };
-                          onChange({ mash_steps: upd } as Partial<T>);
-                        }}
+                        onChange={(e) => updateStep({ temp_c: Number(e.target.value) })}
                       />
                       <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-stone-400">
                         °C
@@ -454,11 +509,7 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                         type="number"
                         step="5"
                         value={s.duration_min}
-                        onChange={(e) => {
-                          const upd = [...draft.mash_steps];
-                          upd[idx] = { ...s, duration_min: Number(e.target.value) };
-                          onChange({ mash_steps: upd } as Partial<T>);
-                        }}
+                        onChange={(e) => updateStep({ duration_min: Number(e.target.value) })}
                       />
                       <span className="pointer-events-none absolute right-2.5 top-2 text-xs text-stone-400">
                         min
@@ -480,59 +531,192 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                   </div>
                 </div>
 
-                {/* Advanced rest details by step type */}
-                <div className="flex flex-wrap items-center gap-3 pl-8 text-xs">
+                {/* Step-specific KBH2 physics & grain bill controls */}
+                <div className="flex flex-wrap items-center gap-2.5 pl-8 text-xs">
+                  {/* Strike Water Temp directly on Einmaischen */}
+                  {s.step_type === "einmaischen" && comp?.strike_water_temp_c != null && (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2.5 py-1 font-semibold text-amber-950 dark:text-amber-200 tabular-nums">
+                      <Flame className="h-3.5 w-3.5 text-amber-600" />
+                      {tr("Einmaischwasser:", "Strike water:")}{" "}
+                      <strong>{formatNum(comp.strike_water_temp_c, 1)} °C</strong> (
+                      {formatNum(wb.mash_water_l, 1)} L)
+                    </span>
+                  )}
+
+                  {/* Infusion / Zubrühen controls */}
                   {s.step_type === "infusion" && (
-                    <div className="flex items-center gap-2 rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-2.5 py-1 text-sky-900 dark:text-sky-200">
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-2.5 py-1 text-sky-900 dark:text-sky-200">
                       <span>{tr("Zubrüh-Temp.:", "Infusion temp.:")}</span>
                       <Input
                         type="number"
                         className="w-16 py-0.5 text-xs"
                         value={s.infusion_water_temp_c ?? 98}
-                        onChange={(e) => {
-                          const upd = [...draft.mash_steps];
-                          upd[idx] = { ...s, infusion_water_temp_c: Number(e.target.value) };
-                          onChange({ mash_steps: upd } as Partial<T>);
-                        }}
+                        onChange={(e) =>
+                          updateStep({ infusion_water_temp_c: Number(e.target.value) })
+                        }
                       />
                       <span>°C</span>
-                      {comp?.infusion_water_l !== null && comp?.infusion_water_l !== undefined && (
-                        <strong className="ml-1 tabular-nums">
-                          → +{formatNum(comp.infusion_water_l, 1)} L{" "}
-                          {tr("Wasser zubrühen", "water to infuse")}
+                      <span className="opacity-70">{tr("Menge (opt.):", "Vol (opt.):")}</span>
+                      <Input
+                        type="number"
+                        step="0.5"
+                        placeholder={
+                          comp?.infusion_water_l != null
+                            ? formatNum(comp.infusion_water_l, 1)
+                            : "auto"
+                        }
+                        className="w-16 py-0.5 text-xs"
+                        value={s.infusion_water_l_override ?? ""}
+                        onChange={(e) =>
+                          updateStep({
+                            infusion_water_l_override: e.target.value
+                              ? Number(e.target.value)
+                              : null,
+                          })
+                        }
+                      />
+                      <span>L</span>
+                      {comp?.infusion_water_l != null && (
+                        <strong className="tabular-nums">
+                          → +{formatNum(comp.infusion_water_l, 1)} L
                         </strong>
                       )}
                     </div>
                   )}
 
+                  {/* Decoction / Teilmaische controls (KBH2-style) */}
                   {s.step_type === "dekoktion" && (
-                    <div className="flex items-center gap-2 rounded-lg bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800 px-2.5 py-1 text-orange-900 dark:text-orange-200">
-                      <span>{tr("Kochzeit Teilmaische:", "Decoction boil time:")}</span>
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800 px-2.5 py-1.5 text-orange-900 dark:text-orange-200">
+                      <Select
+                        className="w-32 py-0.5 text-xs"
+                        value={s.decoction_form ?? "dickmaische"}
+                        onChange={(e) =>
+                          updateStep({ decoction_form: e.target.value as DecoctionForm })
+                        }
+                      >
+                        <option value="dickmaische">{tr("Dickmaische", "Thick Mash")}</option>
+                        <option value="duennmaische">{tr("Dünnmaische", "Thin Mash")}</option>
+                        <option value="laeutermaische">{tr("Läutermaische", "Liquid Mash")}</option>
+                      </Select>
+                      <span>{tr("TM-Rast:", "Pull rest:")}</span>
                       <Input
                         type="number"
-                        className="w-16 py-0.5 text-xs"
-                        value={s.decoction_boil_min ?? 15}
-                        onChange={(e) => {
-                          const upd = [...draft.mash_steps];
-                          upd[idx] = { ...s, decoction_boil_min: Number(e.target.value) };
-                          onChange({ mash_steps: upd } as Partial<T>);
-                        }}
+                        step="1"
+                        placeholder="72"
+                        className="w-14 py-0.5 text-xs"
+                        value={s.decoction_rest_temp_c ?? ""}
+                        onChange={(e) =>
+                          updateStep({
+                            decoction_rest_temp_c: e.target.value ? Number(e.target.value) : null,
+                          })
+                        }
                       />
-                      <span>min</span>
-                      {comp?.decoction_volume_l !== null && comp?.decoction_volume_l !== undefined && (
-                        <strong className="ml-1 tabular-nums">
-                          → {formatNum(comp.decoction_volume_l, 1)} L ({formatNum(comp.decoction_share_pct, 0)} %){" "}
-                          {tr("ziehen", "pull")}
+                      <span>°C /</span>
+                      <Input
+                        type="number"
+                        step="5"
+                        placeholder="0"
+                        className="w-14 py-0.5 text-xs"
+                        value={s.decoction_rest_min ?? ""}
+                        onChange={(e) =>
+                          updateStep({
+                            decoction_rest_min: e.target.value ? Number(e.target.value) : null,
+                          })
+                        }
+                      />
+                      <span>min · {tr("Kochen:", "Boil:")}</span>
+                      <Input
+                        type="number"
+                        className="w-14 py-0.5 text-xs"
+                        value={s.decoction_boil_min ?? 15}
+                        onChange={(e) =>
+                          updateStep({ decoction_boil_min: Number(e.target.value) })
+                        }
+                      />
+                      <span>min · {tr("Anteil:", "Share:")}</span>
+                      <Input
+                        type="number"
+                        step="1"
+                        placeholder={
+                          comp?.decoction_share_pct != null
+                            ? `${formatNum(comp.decoction_share_pct, 0)}`
+                            : "auto"
+                        }
+                        className="w-14 py-0.5 text-xs"
+                        value={s.decoction_share_override_pct ?? ""}
+                        onChange={(e) =>
+                          updateStep({
+                            decoction_share_override_pct: e.target.value
+                              ? Number(e.target.value)
+                              : null,
+                          })
+                        }
+                      />
+                      <span>%</span>
+                      {comp?.decoction_volume_l != null && (
+                        <strong className="tabular-nums">
+                          → {formatNum(comp.decoction_volume_l, 1)} L (
+                          {formatNum(comp.decoction_share_pct, 0)} %) {tr("ziehen", "pull")}
                         </strong>
                       )}
                     </div>
                   )}
+
+                  {/* Grain bill / malt addition per step */}
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-700 px-2.5 py-1 text-stone-700 dark:text-stone-300">
+                    <Wheat className="h-3.5 w-3.5 text-amber-600" />
+                    {!hasExplicitMaltSteps ? (
+                      <>
+                        <span>{tr("Schüttung:", "Grain:")}</span>
+                        <Input
+                          type="number"
+                          step="5"
+                          min={0}
+                          max={100}
+                          placeholder={idx === 0 ? "100" : "0"}
+                          className="w-14 py-0.5 text-xs"
+                          value={s.grain_share_pct ?? ""}
+                          onChange={(e) =>
+                            updateStep({
+                              grain_share_pct:
+                                e.target.value === "" ? null : Number(e.target.value),
+                            })
+                          }
+                        />
+                        <span>%</span>
+                      </>
+                    ) : null}
+                    {comp && comp.added_grain_kg > 0 && (
+                      <span className="font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                        +{formatNum(comp.added_grain_kg, 2)} kg
+                        {comp.added_malt_names.length > 0 && comp.added_malt_names.length <= 3
+                          ? ` (${comp.added_malt_names.join(", ")})`
+                          : ""}
+                      </span>
+                    )}
+                    {s.step_type === "dekoktion" && comp && comp.added_grain_kg > 0 && (
+                      <Select
+                        className="w-32 py-0.5 text-[11px]"
+                        value={s.malt_target ?? "hauptmaische"}
+                        onChange={(e) =>
+                          updateStep({ malt_target: e.target.value as MaltTarget })
+                        }
+                      >
+                        <option value="hauptmaische">
+                          {tr("in Hauptmaische", "into Main Mash")}
+                        </option>
+                        <option value="teilmaische">
+                          {tr("in Teilmaische", "into Decoction")}
+                        </option>
+                      </Select>
+                    )}
+                  </div>
 
                   {comp && (
                     <span className="inline-flex items-center gap-1 rounded bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 px-2 py-1 text-stone-600 dark:text-stone-300 tabular-nums">
                       <Sparkles className="h-3 w-3 text-amber-500" />
-                      {tr("Aufheizen", "Ramp")}: {comp.ramp_min} min · {tr("Rast", "Rest")}: {comp.start_min}–
-                      {comp.end_min} min
+                      {tr("Aufheizen", "Ramp")}: {comp.ramp_min} min · {tr("Rast", "Rest")}:{" "}
+                      {comp.start_min}–{comp.end_min} min · {formatNum(comp.mash_volume_l, 1)} L
                     </span>
                   )}
 
@@ -541,13 +725,9 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
                       "Notiz zur Rast (z. B. Jodprobe, Rührwerk)…",
                       "Rest note (e.g. iodine test, stir)…"
                     )}
-                    className="flex-1 min-w-[200px] py-1 text-xs"
+                    className="flex-1 min-w-[180px] py-1 text-xs"
                     value={s.notes}
-                    onChange={(e) => {
-                      const upd = [...draft.mash_steps];
-                      upd[idx] = { ...s, notes: e.target.value };
-                      onChange({ mash_steps: upd } as Partial<T>);
-                    }}
+                    onChange={(e) => updateStep({ notes: e.target.value })}
                   />
                 </div>
               </div>
@@ -556,36 +736,252 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
         </div>
       </Card>
 
-      {/* Mash Profile Chart */}
+      {/* Mash Temperature Profile Chart (Main Mash + Decoction Partial Mash + Amylase Bands) */}
       <Card>
         <CardHeader
-          title={tr("Temperaturverlauf (Maischprofil)", "Temperature Profile (Mash Curve)")}
-          subtitle={tr(
-            "Exakte Zeitachse inkl. Aufheizrampen und Dekoktionszeiten",
-            "Exact timeline including heating ramps and decoction steps"
+          title={tr(
+            "Temperaturverlauf (Hauptmaische, Teilmaische & Amylasebereiche)",
+            "Temperature Profile (Main Mash, Decoction & Amylase Ranges)"
           )}
+          subtitle={tr(
+            "Inkl. Aufheizrampen, Teilmaische-Temperaturverlauf bei Dekoktion sowie Enzym-Optimalbereichen",
+            "Includes heating ramps, partial mash decoction curve, and key enzyme temperature bands"
+          )}
+          action={
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+              <span className="rounded-full bg-indigo-100 dark:bg-indigo-950/70 px-2 py-0.5 text-indigo-800 dark:text-indigo-300">
+                45–55 °C {tr("Eiweiß / Glucan", "Protein / Glucan")}
+              </span>
+              <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 text-emerald-800 dark:text-emerald-300">
+                60–65 °C β-Amylase
+              </span>
+              <span className="rounded-full bg-amber-100 dark:bg-amber-950/70 px-2 py-0.5 text-amber-900 dark:text-amber-300">
+                70–75 °C α-Amylase
+              </span>
+            </div>
+          }
         />
-        <div className="p-5 h-64">
+        <div className="p-5 h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartPoints}>
+            <ComposedChart data={tempSeries} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
-              <XAxis dataKey="min" unit=" min" tick={{ fontSize: 12 }} />
-              <YAxis domain={[35, 85]} unit=" °C" tick={{ fontSize: 12 }} />
+              <XAxis
+                dataKey="min"
+                type="number"
+                domain={["dataMin", "dataMax"]}
+                unit=" min"
+                tick={{ fontSize: 12 }}
+              />
+              <YAxis domain={[35, hasDecoction ? 105 : 85]} unit=" °C" tick={{ fontSize: 12 }} />
+              {/* Key Enzyme / Amylase Temperature Zones */}
+              <ReferenceArea
+                y1={45}
+                y2={55}
+                fill="#6366f1"
+                fillOpacity={0.09}
+                label={{
+                  value: tr("Eiweißrast (45–55 °C)", "Protein (45–55 °C)"),
+                  position: "insideTopRight",
+                  fontSize: 10,
+                  fill: "#4f46e5",
+                }}
+              />
+              <ReferenceArea
+                y1={60}
+                y2={65}
+                fill="#10b981"
+                fillOpacity={0.14}
+                label={{
+                  value: tr("β-Amylase (60–65 °C)", "β-Amylase (60–65 °C)"),
+                  position: "insideTopRight",
+                  fontSize: 10,
+                  fill: "#047857",
+                }}
+              />
+              <ReferenceArea
+                y1={70}
+                y2={75}
+                fill="#f59e0b"
+                fillOpacity={0.14}
+                label={{
+                  value: tr("α-Amylase (70–75 °C)", "α-Amylase (70–75 °C)"),
+                  position: "insideTopRight",
+                  fontSize: 10,
+                  fill: "#b45309",
+                }}
+              />
               <Tooltip
-                formatter={(v: number) => [`${v} °C`, tr("Temperatur", "Temperature")]}
+                formatter={(v: number, name: string) => [`${formatNum(v, 1)} °C`, name]}
                 labelFormatter={(m, payload) =>
                   `${m} min · ${payload?.[0]?.payload?.label ?? ""}`
                 }
               />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
               <Area
                 type="linear"
-                dataKey="temp"
+                dataKey="main_temp_c"
+                name={tr("Hauptmaische (°C)", "Main Mash (°C)")}
                 stroke="#d97706"
                 strokeWidth={2.5}
                 fill="#fef3c7"
+                fillOpacity={0.45}
               />
-            </AreaChart>
+              {hasDecoction && (
+                <Line
+                  type="linear"
+                  dataKey="decoction_temp_c"
+                  name={tr("Teilmaische / Dekoktion (°C)", "Partial Mash / Decoction (°C)")}
+                  stroke="#dc2626"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 3"
+                  dot={{ r: 3 }}
+                  connectNulls={false}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
+        </div>
+      </Card>
+
+      {/* Volume & Dipstick Fill Height Timeline + Batch Dipstick Table */}
+      <Card>
+        <CardHeader
+          title={tr(
+            "Volumen- & Höhenverlauf (Peilhilfe über den Brautag)",
+            "Volume & Dipstick Level Timeline (Brew Day Gauging)"
+          )}
+          subtitle={
+            hasDipstickData
+              ? tr(
+                  "Zeitlicher Verlauf von Volumen (L) und Füllhöhe (cm) abgeleitet aus der Gefäß-Geometrie deiner Brauanlage",
+                  "Chronological volume (L) and fill height (cm) calculated from your equipment's vessel geometry"
+                )
+              : tr(
+                  "Hinterlege unter Brauanlagen Durchmesser & Höhe deiner Gefäße, um hier zusätzlich exakte Peil-Zentimeter zu sehen",
+                  "Add vessel diameter & height under Equipment to also display exact dipstick centimeters here"
+                )
+          }
+          action={
+            !hasDipstickData ? (
+              <Link
+                to="/brauanlagen"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
+              >
+                <Ruler className="h-3.5 w-3.5 text-sky-600" />
+                {tr("Geometrie eintragen", "Set Vessel Geometry")}
+              </Link>
+            ) : undefined
+          }
+        />
+        <div className="p-5 space-y-5">
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={volumeTimeline}
+                margin={{ top: 10, right: hasDipstickData ? 16 : 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                <XAxis
+                  dataKey="time_min"
+                  type="number"
+                  domain={["dataMin", "dataMax"]}
+                  unit=" min"
+                  tick={{ fontSize: 12 }}
+                />
+                <YAxis yAxisId="vol" unit=" L" tick={{ fontSize: 12 }} />
+                {hasDipstickData && (
+                  <YAxis
+                    yAxisId="cm"
+                    orientation="right"
+                    unit=" cm"
+                    tick={{ fontSize: 12 }}
+                  />
+                )}
+                <Tooltip
+                  formatter={(v: number, name: string) => [
+                    name.includes("cm") ? `${formatNum(v, 1)} cm` : `${formatNum(v, 1)} L`,
+                    name,
+                  ]}
+                  labelFormatter={(m, payload) =>
+                    `${m} min · ${payload?.[0]?.payload?.label ?? ""}`
+                  }
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Area
+                  yAxisId="vol"
+                  type="monotone"
+                  dataKey="volume_l"
+                  name={tr("Volumen (L)", "Volume (L)")}
+                  stroke="#0284c7"
+                  strokeWidth={2.5}
+                  fill="#e0f2fe"
+                  fillOpacity={0.5}
+                />
+                {hasDipstickData && (
+                  <Line
+                    yAxisId="cm"
+                    type="monotone"
+                    dataKey="fill_height_cm"
+                    name={tr("Füllhöhe v. Boden (cm)", "Fill Height (cm)")}
+                    stroke="#059669"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5 }}
+                    connectNulls
+                  />
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Batch Gauging / Peiltabelle */}
+          <div className="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 text-left font-semibold text-stone-500 dark:text-stone-400">
+                  <th className="px-3 py-2">{tr("Zeit", "Time")}</th>
+                  <th className="px-3 py-2">{tr("Brauschritt", "Phase")}</th>
+                  <th className="px-3 py-2">{tr("Gefäß", "Vessel")}</th>
+                  <th className="px-3 py-2 text-right">{tr("Temp.", "Temp.")}</th>
+                  <th className="px-3 py-2 text-right">{tr("Volumen", "Volume")}</th>
+                  {hasDipstickData && (
+                    <th className="px-3 py-2 text-right">{tr("Füllhöhe (v. Boden)", "Height (bottom)")}</th>
+                  )}
+                  {hasRimData && (
+                    <th className="px-3 py-2 text-right">{tr("Abstand v. Rand", "From Top Rim")}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100 dark:divide-stone-800 tabular-nums">
+                {volumeTimeline.map((pt, i) => (
+                  <tr key={i} className="hover:bg-stone-50/60 dark:hover:bg-stone-800/40">
+                    <td className="px-3 py-2 text-stone-500">{pt.time_min} min</td>
+                    <td className="px-3 py-2 font-medium text-stone-900 dark:text-stone-100">
+                      {pt.label}
+                    </td>
+                    <td className="px-3 py-2 text-stone-500">{vesselLabel(pt.vessel)}</td>
+                    <td className="px-3 py-2 text-right text-stone-600 dark:text-stone-300">
+                      {formatNum(pt.temp_c, 0)} °C
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold text-sky-700 dark:text-sky-400">
+                      {formatNum(pt.volume_l, 1)} L
+                    </td>
+                    {hasDipstickData && (
+                      <td className="px-3 py-2 text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                        {pt.fill_height_cm !== null ? `${formatNum(pt.fill_height_cm, 1)} cm` : "–"}
+                      </td>
+                    )}
+                    {hasRimData && (
+                      <td className="px-3 py-2 text-right font-semibold text-amber-700 dark:text-amber-400">
+                        {pt.rim_distance_cm !== null
+                          ? `${formatNum(pt.rim_distance_cm, 1)} cm`
+                          : "–"}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </Card>
     </div>

@@ -13,8 +13,10 @@ from brewforge.schemas.calculations import (
     HopCalculationItem,
     MaltCalculationItem,
     MashStepCalculationItem,
+    MashTemperaturePointSchema,
     MiscCalculationItem,
     ReviewFindingSchema,
+    VolumeTimelinePointSchema,
     WaterAdditionCalculationItem,
     WaterBalanceSchema,
     WaterChemistrySchema,
@@ -330,7 +332,31 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     gu = (og_sg - 1.0) * 1000.0
     bu_gu_ratio = round(total_ibu / gu, 2) if gu > 0.1 else 0.0
 
-    # 4. Water balance (incl. underlet water)
+    # 4. Water balance (incl. underlet water & schedule-driven mash-in target temp)
+    mash_steps_dicts: list[dict[str, object]] = [
+        {
+            "name": s.name,
+            "step_type": s.step_type,
+            "temp_c": s.temp_c,
+            "duration_min": s.duration_min,
+            "ramp_rate_c_per_min": s.ramp_rate_c_per_min,
+            "infusion_water_temp_c": s.infusion_water_temp_c,
+            "infusion_water_l_override": getattr(s, "infusion_water_l_override", None),
+            "decoction_boil_min": s.decoction_boil_min,
+            "decoction_rest_temp_c": getattr(s, "decoction_rest_temp_c", None),
+            "decoction_rest_min": getattr(s, "decoction_rest_min", None),
+            "decoction_form": getattr(s, "decoction_form", "dickmaische") or "dickmaische",
+            "decoction_share_override_pct": getattr(s, "decoction_share_override_pct", None),
+            "grain_share_pct": getattr(s, "grain_share_pct", None),
+            "malt_target": getattr(s, "malt_target", "hauptmaische") or "hauptmaische",
+            "notes": s.notes,
+        }
+        for s in entity.mash_steps
+    ]
+    eff_mash_in_temp = bm.effective_mash_in_target_temp(
+        mash_steps_dicts, float(entity.mash_in_target_temp_c)
+    )
+
     wb = bm.calculate_water_balance(
         target_volume_l=target_vol,
         total_grain_kg=total_grain_kg,
@@ -342,8 +368,32 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         grain_absorption_l_per_kg=entity.grain_absorption_l_per_kg,
         cooling_shrinkage_pct=entity.cooling_shrinkage_pct,
         grain_temp_c=entity.grain_temp_c,
-        mash_in_target_temp_c=entity.mash_in_target_temp_c,
+        mash_in_target_temp_c=eff_mash_in_temp,
     )
+
+    # 5. Extended KBH2-style mash schedule (malt additions, infusion, decoction & partial mash curve)
+    malt_step_weights: dict[int, list[tuple[str, float]]] = {}
+    for idx, m in enumerate(entity.malts):
+        step_idx = getattr(m, "mash_step_index", None)
+        resolved_idx = int(step_idx) if step_idx is not None else 0
+        amt_kg = malt_items[idx].amount_kg if idx < len(malt_items) else 0.0
+        malt_step_weights.setdefault(resolved_idx, []).append((m.name, amt_kg))
+
+    computed_mash = bm.calculate_mash_schedule(
+        steps=mash_steps_dicts,
+        total_grain_kg=total_grain_kg,
+        mash_water_l=wb.mash_water_l,
+        mash_in_target_temp_c=eff_mash_in_temp,
+        default_ramp_rate_c_per_min=entity.heating_rate_c_per_min,
+        grain_temp_c=entity.grain_temp_c,
+        malt_step_weights=malt_step_weights,
+    )
+    eff_strike_temp = wb.strike_temp_c
+    for ms in computed_mash:
+        if ms.step_type == "einmaischen" and ms.strike_water_temp_c is not None:
+            eff_strike_temp = ms.strike_water_temp_c
+            break
+
     water_balance = WaterBalanceSchema(
         total_water_l=wb.total_water_l,
         mash_water_l=wb.mash_water_l,
@@ -354,30 +404,10 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         evaporation_loss_l=wb.evaporation_loss_l,
         grain_absorption_l=wb.grain_absorption_l,
         mash_volume_l=wb.mash_volume_l,
-        strike_temp_c=wb.strike_temp_c,
+        strike_temp_c=eff_strike_temp,
+        mash_in_target_temp_c=round(eff_mash_in_temp, 1),
     )
 
-    # 5. Extended mash schedule (infusion/decoction/heating ramps)
-    mash_steps_dicts: list[dict[str, object]] = [
-        {
-            "name": s.name,
-            "step_type": s.step_type,
-            "temp_c": s.temp_c,
-            "duration_min": s.duration_min,
-            "ramp_rate_c_per_min": s.ramp_rate_c_per_min,
-            "infusion_water_temp_c": s.infusion_water_temp_c,
-            "decoction_boil_min": s.decoction_boil_min,
-            "notes": s.notes,
-        }
-        for s in entity.mash_steps
-    ]
-    computed_mash = bm.calculate_mash_schedule(
-        steps=mash_steps_dicts,
-        total_grain_kg=total_grain_kg,
-        mash_water_l=wb.mash_water_l,
-        mash_in_target_temp_c=entity.mash_in_target_temp_c,
-        default_ramp_rate_c_per_min=entity.heating_rate_c_per_min,
-    )
     mash_schedule = [
         MashStepCalculationItem(
             name=ms.name,
@@ -390,13 +420,59 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
             infusion_water_l=ms.infusion_water_l,
             decoction_volume_l=ms.decoction_volume_l,
             decoction_share_pct=ms.decoction_share_pct,
+            strike_water_temp_c=ms.strike_water_temp_c,
+            added_grain_kg=ms.added_grain_kg,
+            cumulative_grain_kg=ms.cumulative_grain_kg,
+            added_malt_names=list(ms.added_malt_names),
+            malt_target=ms.malt_target,
+            mash_volume_l=ms.mash_volume_l,
+            decoction_form=ms.decoction_form,
+            decoction_rest_temp_c=ms.decoction_rest_temp_c,
+            decoction_rest_min=ms.decoction_rest_min,
+            decoction_boil_min=ms.decoction_boil_min,
             notes=ms.notes,
         )
         for ms in computed_mash
     ]
     total_mash_time_min = mash_schedule[-1].end_min if mash_schedule else 0
 
-    # 6. Water treatment (incl. ratio per 10 L)
+    mash_temp_series = [
+        MashTemperaturePointSchema(
+            min=p.min,
+            main_temp_c=p.main_temp_c,
+            decoction_temp_c=p.decoction_temp_c,
+            label=p.label,
+        )
+        for p in bm.calculate_mash_temperature_series(
+            computed_mash, default_ramp_rate_c_per_min=entity.heating_rate_c_per_min
+        )
+    ]
+
+    eq = entity.equipment
+    volume_timeline = [
+        VolumeTimelinePointSchema(
+            time_min=vp.time_min,
+            phase=vp.phase,
+            label=vp.label,
+            vessel=vp.vessel,
+            volume_l=vp.volume_l,
+            temp_c=vp.temp_c,
+            fill_height_cm=vp.fill_height_cm,
+            rim_distance_cm=vp.rim_distance_cm,
+        )
+        for vp in bm.calculate_volume_timeline(
+            water_balance=wb,
+            mash_schedule=computed_mash,
+            boil_time_min=entity.boil_time_min,
+            target_volume_l=target_vol,
+            mash_tun_diameter_cm=eq.mash_tun_diameter_cm if eq else None,
+            mash_tun_height_cm=eq.mash_tun_height_cm if eq else None,
+            boil_kettle_diameter_cm=eq.boil_kettle_diameter_cm if eq else None,
+            boil_kettle_height_cm=eq.boil_kettle_height_cm if eq else None,
+        )
+    ]
+
+    # 6. Water treatment (incl. ratio per 10 L & optional 2-water blending / RO dilution)
     effective_water_adds: list[WaterAdditionCalculationItem] = []
     wc_inputs: list[tuple[str, float, str]] = []
     for wa in entity.water_additions:
@@ -419,13 +495,44 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     water_chemistry: WaterChemistrySchema | None = None
     if entity.water_profile is not None:
         wp = entity.water_profile
+        blend_pct = max(0.0, min(100.0, float(getattr(entity, "water_blend_ratio_pct", 0.0) or 0.0)))
+        sec_wp = getattr(entity, "secondary_water_profile", None)
+        primary_ions = (
+            wp.calcium_mg_l,
+            wp.magnesium_mg_l,
+            wp.sodium_mg_l,
+            wp.sulfate_mg_l,
+            wp.chloride_mg_l,
+            wp.bicarbonate_mg_l,
+        )
+        if blend_pct > 0.0:
+            secondary_ions = (
+                (
+                    sec_wp.calcium_mg_l,
+                    sec_wp.magnesium_mg_l,
+                    sec_wp.sodium_mg_l,
+                    sec_wp.sulfate_mg_l,
+                    sec_wp.chloride_mg_l,
+                    sec_wp.bicarbonate_mg_l,
+                )
+                if sec_wp is not None
+                else (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            )
+            ca, mg, na, so4, cl, hco3 = bm.blend_water_ions(primary_ions, secondary_ions, blend_pct)
+            sec_name = sec_wp.name if sec_wp is not None else "Osmosewasser / Destilliert"
+        else:
+            ca, mg, na, so4, cl, hco3 = primary_ions
+            sec_name = None
+
+        w2 = blend_pct / 100.0
+        w1 = 1.0 - w2
         wc = bm.calculate_water_chemistry(
-            calcium_mg_l=wp.calcium_mg_l,
-            magnesium_mg_l=wp.magnesium_mg_l,
-            sodium_mg_l=wp.sodium_mg_l,
-            sulfate_mg_l=wp.sulfate_mg_l,
-            chloride_mg_l=wp.chloride_mg_l,
-            bicarbonate_mg_l=wp.bicarbonate_mg_l,
+            calcium_mg_l=ca,
+            magnesium_mg_l=mg,
+            sodium_mg_l=na,
+            sulfate_mg_l=so4,
+            chloride_mg_l=cl,
+            bicarbonate_mg_l=hco3,
             additions=wc_inputs,
             total_water_l=wb.total_water_l,
             mash_water_l=wb.mash_water_l,
@@ -445,6 +552,14 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
             sulfate_to_chloride_ratio=wc.sulfate_to_chloride_ratio,
             estimated_mash_ph=wc.estimated_mash_ph,
             balance_label=wc.balance_label,
+            blend_ratio_pct=round(blend_pct, 1),
+            secondary_profile_name=sec_name,
+            primary_water_l=round(wb.total_water_l * w1, 2),
+            secondary_water_l=round(wb.total_water_l * w2, 2),
+            primary_mash_water_l=round(wb.mash_water_l * w1, 2),
+            secondary_mash_water_l=round(wb.mash_water_l * w2, 2),
+            primary_sparge_water_l=round(wb.sparge_water_l * w1, 2),
+            secondary_sparge_water_l=round(wb.sparge_water_l * w2, 2),
         )
 
     # 7. Actual measurements & fermentation log (brews only)
@@ -509,7 +624,11 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         if is_brew
         else target_vol
     )
-    bottling_temp = entity.bottling_temp_c if is_brew else 20.0
+    bottling_temp = (
+        entity.bottling_temp_c
+        if is_brew
+        else float(getattr(entity, "carbonation_temp_c", 20.0) or 20.0)
+    )
     carb_og = (entity.speise_og_plato or actual_og or effective_og_plato) if is_brew else effective_og_plato
     carb_fg = actual_fg if actual_fg is not None else expected_fg
     carb = bm.calculate_carbonation(
@@ -670,6 +789,8 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         yeasts=yeast_items,
         miscs=misc_items,
         mash_schedule=mash_schedule,
+        mash_temperature_series=mash_temp_series,
+        volume_timeline=volume_timeline,
         water_additions_effective=effective_water_adds,
         water_balance=water_balance,
         water_chemistry=water_chemistry,

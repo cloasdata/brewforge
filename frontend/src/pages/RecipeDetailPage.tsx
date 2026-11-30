@@ -12,11 +12,20 @@ import {
   Unlock,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
-import { useCreateBrewFromRecipe, useRecipe, useUpdateRecipe } from "../api/hooks";
+import { useCreateBrewFromRecipe, useEquipment, useRecipe, useUpdateRecipe } from "../api/hooks";
 import type { RecipeDetail } from "../api/types";
 import { useI18n } from "../context/I18nContext";
 import { formatDate, formatNum, reviewBadgeStyle, statusBadgeStyle } from "../utils/brewing";
-import { BeerColorBadge, Button, Card, CardHeader, Input } from "../components/ui/primitives";
+import {
+  BeerColorBadge,
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  Input,
+  Modal,
+  Select,
+} from "../components/ui/primitives";
 import { RecipeEditorTab } from "../components/workspace/RecipeEditorTab";
 import { DetailsAndCostsTab } from "../components/workspace/DetailsAndCostsTab";
 import { MashPlanTab } from "../components/workspace/MashPlanTab";
@@ -35,6 +44,8 @@ function serializeRecipePayload(d: RecipeDetail) {
     notes: d.notes,
     equipment_id: d.equipment_id,
     water_profile_id: d.water_profile_id,
+    secondary_water_profile_id: d.secondary_water_profile_id,
+    water_blend_ratio_pct: d.water_blend_ratio_pct,
     target_volume_l: d.target_volume_l,
     og_mode: d.og_mode,
     target_og_plato: d.target_og_plato,
@@ -53,6 +64,8 @@ function serializeRecipePayload(d: RecipeDetail) {
     heating_rate_c_per_min: d.heating_rate_c_per_min,
     energy_cost: d.energy_cost,
     target_co2_g_l: d.target_co2_g_l,
+    priming_agent: d.priming_agent,
+    carbonation_temp_c: d.carbonation_temp_c,
     grain_temp_c: d.grain_temp_c,
     mash_in_target_temp_c: d.mash_in_target_temp_c,
     malts: d.malts.map(({ id: _id, ...rest }) => rest),
@@ -70,12 +83,20 @@ export function RecipeDetailPage() {
   const navigate = useNavigate();
   const recipeId = Number(id);
   const { data: recipe, isLoading } = useRecipe(recipeId);
+  const { data: equipmentList = [] } = useEquipment();
   const updateRecipe = useUpdateRecipe(recipeId);
   const createBrew = useCreateBrewFromRecipe();
 
   const [tab, setTab] = useState<TabKey>("rezept");
   const [draft, setDraft] = useState<RecipeDetail | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
+  const [brewModalOpen, setBrewModalOpen] = useState(false);
+  const [brewLaunch, setBrewLaunch] = useState({
+    name: "",
+    target_volume_l: "20",
+    equipment_id: "",
+    planned_date: new Date().toISOString().slice(0, 10),
+  });
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -236,12 +257,14 @@ export function RecipeDetailPage() {
           </Link>
           <Button
             size="sm"
-            onClick={async () => {
-              const created = await createBrew.mutateAsync({
-                recipeId: draft.id,
-                payload: { name: draft.name, target_volume_l: draft.target_volume_l },
+            onClick={() => {
+              setBrewLaunch({
+                name: draft.name,
+                target_volume_l: String(draft.target_volume_l),
+                equipment_id: draft.equipment_id ? String(draft.equipment_id) : "",
+                planned_date: new Date().toISOString().slice(0, 10),
               });
-              navigate(`/sude/${created.id}`);
+              setBrewModalOpen(true);
             }}
           >
             <Beer className="h-3.5 w-3.5" /> {tr("Sud brauen", "Brew Batch")}
@@ -416,6 +439,82 @@ export function RecipeDetailPage() {
           </div>
         </Card>
       )}
+
+      <Modal
+        open={brewModalOpen}
+        title={tr(`Neuen Sud aus „${draft.name}“ planen`, `Schedule Brew from "${draft.name}"`)}
+        onClose={() => setBrewModalOpen(false)}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const created = await createBrew.mutateAsync({
+              recipeId: draft.id,
+              payload: {
+                name: brewLaunch.name.trim() || draft.name,
+                target_volume_l: Number(brewLaunch.target_volume_l) || draft.target_volume_l,
+                equipment_id: brewLaunch.equipment_id ? Number(brewLaunch.equipment_id) : null,
+                brewed_at: brewLaunch.planned_date
+                  ? new Date(`${brewLaunch.planned_date}T09:00:00`).toISOString()
+                  : null,
+              },
+            });
+            setBrewModalOpen(false);
+            navigate(`/sude/${created.id}`);
+          }}
+          className="space-y-4"
+        >
+          <Field label={tr("Sudname", "Brew Name")}>
+            <Input
+              value={brewLaunch.name}
+              onChange={(e) => setBrewLaunch({ ...brewLaunch, name: e.target.value })}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={tr("Ziel-Ausschlagmenge (L)", "Target Batch Volume (L)")}>
+              <Input
+                type="number"
+                step="0.5"
+                value={brewLaunch.target_volume_l}
+                onChange={(e) =>
+                  setBrewLaunch({ ...brewLaunch, target_volume_l: e.target.value })
+                }
+              />
+            </Field>
+            <Field label={tr("Brauanlage", "Equipment")}>
+              <Select
+                value={brewLaunch.equipment_id}
+                onChange={(e) => setBrewLaunch({ ...brewLaunch, equipment_id: e.target.value })}
+              >
+                <option value="">{tr("Vom Rezept übernehmen", "Inherit from recipe")}</option>
+                {equipmentList.map((eq) => (
+                  <option key={eq.id} value={eq.id}>
+                    {eq.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <Field
+            label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
+            hint={tr("Erscheint automatisch im Braukalender", "Appears automatically in the brew calendar")}
+          >
+            <Input
+              type="date"
+              value={brewLaunch.planned_date}
+              onChange={(e) => setBrewLaunch({ ...brewLaunch, planned_date: e.target.value })}
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setBrewModalOpen(false)}>
+              {dict.common.cancel}
+            </Button>
+            <Button type="submit" disabled={createBrew.isPending}>
+              <Beer className="h-4 w-4" /> {tr("Sud anlegen", "Create Brew")}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

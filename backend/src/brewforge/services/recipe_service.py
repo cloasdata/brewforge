@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brewforge.models import (
@@ -132,6 +132,8 @@ async def create_recipe(session: AsyncSession, payload: RecipeCreate) -> Recipe:
         notes=payload.notes,
         equipment_id=eq.id if eq else None,
         water_profile_id=wp.id if wp else None,
+        secondary_water_profile_id=payload.secondary_water_profile_id,
+        water_blend_ratio_pct=payload.water_blend_ratio_pct,
         target_volume_l=payload.target_volume_l,
         og_mode=payload.og_mode,
         target_og_plato=payload.target_og_plato,
@@ -149,6 +151,8 @@ async def create_recipe(session: AsyncSession, payload: RecipeCreate) -> Recipe:
         heating_rate_c_per_min=eq.heating_rate_c_per_min if eq else 1.0,
         energy_cost=eq.energy_cost_per_brew if eq else 4.5,
         target_co2_g_l=payload.target_co2_g_l,
+        priming_agent=payload.priming_agent,
+        carbonation_temp_c=payload.carbonation_temp_c,
         mash_steps=[
             RecipeMashStep(
                 name="Einmaischen",
@@ -206,6 +210,7 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, payload: RecipeUp
             update_data.setdefault("trub_loss_l", new_eq.trub_loss_l)
             update_data.setdefault("underlet_water_l", new_eq.underlet_water_l)
             update_data.setdefault("grain_absorption_l_per_kg", new_eq.grain_absorption_l_per_kg)
+            update_data.setdefault("cooling_shrinkage_pct", new_eq.cooling_shrinkage_pct)
             update_data.setdefault("whirlpool_isomerization_min", new_eq.whirlpool_isomerization_min)
             update_data.setdefault("heating_rate_c_per_min", new_eq.heating_rate_c_per_min)
             update_data.setdefault("energy_cost", new_eq.energy_cost_per_brew)
@@ -228,6 +233,7 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, payload: RecipeUp
                 extract_potential_pct=m.extract_potential_pct,
                 max_share_pct=m.max_share_pct,
                 price_per_kg=m.price_per_kg,
+                mash_step_index=m.mash_step_index,
                 sort_order=idx,
             )
             for idx, m in enumerate(payload.malts)
@@ -305,12 +311,26 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, payload: RecipeUp
                 duration_min=s.duration_min,
                 ramp_rate_c_per_min=s.ramp_rate_c_per_min,
                 infusion_water_temp_c=s.infusion_water_temp_c,
+                infusion_water_l_override=s.infusion_water_l_override,
                 decoction_boil_min=s.decoction_boil_min,
+                decoction_rest_temp_c=s.decoction_rest_temp_c,
+                decoction_rest_min=s.decoction_rest_min,
+                decoction_form=s.decoction_form,
+                decoction_share_override_pct=s.decoction_share_override_pct,
+                grain_share_pct=s.grain_share_pct,
+                malt_target=s.malt_target,
                 notes=s.notes,
                 sort_order=idx,
             )
             for idx, s in enumerate(payload.mash_steps)
         ]
+        # Keep mash_in_target_temp_c synchronized with the mash schedule's mash-in step
+        first_mash_in = next(
+            (s.temp_c for s in payload.mash_steps if s.step_type == "einmaischen"),
+            payload.mash_steps[0].temp_c if payload.mash_steps else None,
+        )
+        if first_mash_in is not None:
+            recipe.mash_in_target_temp_c = first_mash_in
 
     if "water_additions" in update_data and payload.water_additions is not None:
         recipe.water_additions = [
@@ -340,6 +360,8 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
         notes=source.notes,
         equipment_id=source.equipment_id,
         water_profile_id=source.water_profile_id,
+        secondary_water_profile_id=source.secondary_water_profile_id,
+        water_blend_ratio_pct=source.water_blend_ratio_pct,
         target_volume_l=source.target_volume_l,
         og_mode=source.og_mode,
         target_og_plato=source.target_og_plato,
@@ -358,6 +380,8 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
         heating_rate_c_per_min=source.heating_rate_c_per_min,
         energy_cost=source.energy_cost,
         target_co2_g_l=source.target_co2_g_l,
+        priming_agent=source.priming_agent,
+        carbonation_temp_c=source.carbonation_temp_c,
         grain_temp_c=source.grain_temp_c,
         mash_in_target_temp_c=source.mash_in_target_temp_c,
         malts=[
@@ -373,6 +397,7 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
                 extract_potential_pct=m.extract_potential_pct,
                 max_share_pct=m.max_share_pct,
                 price_per_kg=m.price_per_kg,
+                mash_step_index=m.mash_step_index,
                 sort_order=m.sort_order,
             )
             for m in source.malts
@@ -442,7 +467,14 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
                 duration_min=s.duration_min,
                 ramp_rate_c_per_min=s.ramp_rate_c_per_min,
                 infusion_water_temp_c=s.infusion_water_temp_c,
+                infusion_water_l_override=s.infusion_water_l_override,
                 decoction_boil_min=s.decoction_boil_min,
+                decoction_rest_temp_c=s.decoction_rest_temp_c,
+                decoction_rest_min=s.decoction_rest_min,
+                decoction_form=s.decoction_form,
+                decoction_share_override_pct=s.decoction_share_override_pct,
+                grain_share_pct=s.grain_share_pct,
+                malt_target=s.malt_target,
                 notes=s.notes,
                 sort_order=s.sort_order,
             )
@@ -470,8 +502,11 @@ async def create_brew_from_recipe(
     recipe: Recipe,
     req: CreateBrewFromRecipeRequest,
 ) -> Brew:
-    """Creates a new numbered brew from a recipe – including volume scaling."""
-    max_num = int((await session.execute(select(func.coalesce(func.max(Brew.brew_number), 0)))).scalar_one())
+    """Creates a new numbered brew from a recipe – including volume scaling & planned date."""
+    from brewforge.services.brew_service import next_brew_number
+    from brewforge.services.rating_guard import generate_lot_code
+
+    next_num = await next_brew_number(session)
     eq_id = req.equipment_id if req.equipment_id is not None else recipe.equipment_id
     eq = await session.get(Equipment, eq_id) if eq_id else None
     wp_id = req.water_profile_id if req.water_profile_id is not None else recipe.water_profile_id
@@ -479,9 +514,6 @@ async def create_brew_from_recipe(
     target_vol = req.target_volume_l if req.target_volume_l is not None else recipe.target_volume_l
     scale = target_vol / max(0.1, recipe.target_volume_l)
 
-    from brewforge.services.rating_guard import generate_lot_code
-
-    next_num = max_num + 1
     brew = Brew(
         brew_number=next_num,
         bottle_lot_code=generate_lot_code(next_num),
@@ -490,8 +522,11 @@ async def create_brew_from_recipe(
         style=recipe.style,
         label_image_url=recipe.label_image_url,
         status="geplant",
+        brewed_at=req.brewed_at,
         equipment_id=eq_id,
         water_profile_id=wp_id,
+        secondary_water_profile_id=recipe.secondary_water_profile_id,
+        water_blend_ratio_pct=recipe.water_blend_ratio_pct,
         target_volume_l=target_vol,
         og_mode=recipe.og_mode,
         target_og_plato=recipe.target_og_plato,
@@ -510,6 +545,8 @@ async def create_brew_from_recipe(
         heating_rate_c_per_min=eq.heating_rate_c_per_min if eq else recipe.heating_rate_c_per_min,
         energy_cost=eq.energy_cost_per_brew if eq else recipe.energy_cost,
         target_co2_g_l=recipe.target_co2_g_l,
+        priming_agent=recipe.priming_agent,
+        bottling_temp_c=recipe.carbonation_temp_c,
         grain_temp_c=recipe.grain_temp_c,
         mash_in_target_temp_c=recipe.mash_in_target_temp_c,
         notes=recipe.notes,
@@ -526,6 +563,7 @@ async def create_brew_from_recipe(
                 extract_potential_pct=m.extract_potential_pct,
                 max_share_pct=m.max_share_pct,
                 price_per_kg=m.price_per_kg,
+                mash_step_index=m.mash_step_index,
                 sort_order=m.sort_order,
             )
             for m in recipe.malts
@@ -595,7 +633,14 @@ async def create_brew_from_recipe(
                 duration_min=s.duration_min,
                 ramp_rate_c_per_min=s.ramp_rate_c_per_min,
                 infusion_water_temp_c=s.infusion_water_temp_c,
+                infusion_water_l_override=s.infusion_water_l_override,
                 decoction_boil_min=s.decoction_boil_min,
+                decoction_rest_temp_c=s.decoction_rest_temp_c,
+                decoction_rest_min=s.decoction_rest_min,
+                decoction_form=s.decoction_form,
+                decoction_share_override_pct=s.decoction_share_override_pct,
+                grain_share_pct=s.grain_share_pct,
+                malt_target=s.malt_target,
                 notes=s.notes,
                 sort_order=s.sort_order,
             )
@@ -650,6 +695,9 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
             "heating_rate_c_per_min": recipe.heating_rate_c_per_min,
             "energy_cost": recipe.energy_cost,
             "target_co2_g_l": recipe.target_co2_g_l,
+            "priming_agent": recipe.priming_agent,
+            "carbonation_temp_c": recipe.carbonation_temp_c,
+            "water_blend_ratio_pct": recipe.water_blend_ratio_pct,
             "grain_temp_c": recipe.grain_temp_c,
             "mash_in_target_temp_c": recipe.mash_in_target_temp_c,
             "malts": [
@@ -664,6 +712,7 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
                     "extract_potential_pct": m.extract_potential_pct,
                     "max_share_pct": m.max_share_pct,
                     "price_per_kg": m.price_per_kg,
+                    "mash_step_index": m.mash_step_index,
                     "sort_order": m.sort_order,
                 }
                 for m in recipe.malts
@@ -730,7 +779,14 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
                     "duration_min": s.duration_min,
                     "ramp_rate_c_per_min": s.ramp_rate_c_per_min,
                     "infusion_water_temp_c": s.infusion_water_temp_c,
+                    "infusion_water_l_override": s.infusion_water_l_override,
                     "decoction_boil_min": s.decoction_boil_min,
+                    "decoction_rest_temp_c": s.decoction_rest_temp_c,
+                    "decoction_rest_min": s.decoction_rest_min,
+                    "decoction_form": s.decoction_form,
+                    "decoction_share_override_pct": s.decoction_share_override_pct,
+                    "grain_share_pct": s.grain_share_pct,
+                    "malt_target": s.malt_target,
                     "notes": s.notes,
                     "sort_order": s.sort_order,
                 }
@@ -808,6 +864,9 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
         heating_rate_c_per_min=float(raw.get("heating_rate_c_per_min", 1.0)),
         energy_cost=float(raw.get("energy_cost", eq.energy_cost_per_brew if eq else 4.5)),
         target_co2_g_l=float(raw.get("target_co2_g_l", 5.0)),
+        priming_agent=str(raw.get("priming_agent", "haushaltszucker")),
+        carbonation_temp_c=float(raw.get("carbonation_temp_c", 20.0)),
+        water_blend_ratio_pct=float(raw.get("water_blend_ratio_pct", 0.0)),
         grain_temp_c=float(raw.get("grain_temp_c", 20.0)),
         mash_in_target_temp_c=float(raw.get("mash_in_target_temp_c", 57.0)),
         malts=[
@@ -823,6 +882,7 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
                 extract_potential_pct=float(m.get("extract_potential_pct", 80.0)),
                 max_share_pct=float(m.get("max_share_pct", 100.0)),
                 price_per_kg=float(m.get("price_per_kg", 2.8)),
+                mash_step_index=m.get("mash_step_index"),
                 sort_order=idx,
             )
             for idx, m in enumerate(raw.get("malts", []))
@@ -892,7 +952,14 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
                 duration_min=int(s.get("duration_min", 30)),
                 ramp_rate_c_per_min=s.get("ramp_rate_c_per_min"),
                 infusion_water_temp_c=s.get("infusion_water_temp_c", 98.0),
+                infusion_water_l_override=s.get("infusion_water_l_override"),
                 decoction_boil_min=s.get("decoction_boil_min", 15),
+                decoction_rest_temp_c=s.get("decoction_rest_temp_c"),
+                decoction_rest_min=s.get("decoction_rest_min"),
+                decoction_form=str(s.get("decoction_form", "dickmaische")),
+                decoction_share_override_pct=s.get("decoction_share_override_pct"),
+                grain_share_pct=s.get("grain_share_pct"),
+                malt_target=str(s.get("malt_target", "hauptmaische")),
                 notes=str(s.get("notes", "")),
                 sort_order=idx,
             )

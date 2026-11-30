@@ -72,6 +72,7 @@ export function RecipesPage() {
     target_volume_l: "20",
     equipment_id: "",
     water_profile_id: "",
+    planned_date: "",
   });
 
   const handleCreateRecipe = async (e: React.FormEvent) => {
@@ -98,6 +99,7 @@ export function RecipesPage() {
       target_volume_l: String(r.target_volume_l),
       equipment_id: "",
       water_profile_id: "",
+      planned_date: new Date().toISOString().slice(0, 10),
     });
   };
 
@@ -111,6 +113,9 @@ export function RecipesPage() {
         target_volume_l: Number(brewForm.target_volume_l) || brewModalRecipe.target_volume_l,
         equipment_id: brewForm.equipment_id ? Number(brewForm.equipment_id) : null,
         water_profile_id: brewForm.water_profile_id ? Number(brewForm.water_profile_id) : null,
+        brewed_at: brewForm.planned_date
+          ? new Date(`${brewForm.planned_date}T09:00:00`).toISOString()
+          : null,
       },
     });
     setBrewModalRecipe(null);
@@ -412,19 +417,31 @@ export function RecipesPage() {
               </Select>
             </Field>
           </div>
-          <Field label={tr("Wasserprofil", "Water Profile")}>
-            <Select
-              value={brewForm.water_profile_id}
-              onChange={(e) => setBrewForm({ ...brewForm, water_profile_id: e.target.value })}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={tr("Wasserprofil", "Water Profile")}>
+              <Select
+                value={brewForm.water_profile_id}
+                onChange={(e) => setBrewForm({ ...brewForm, water_profile_id: e.target.value })}
+              >
+                <option value="">{tr("Vom Rezept übernehmen", "Inherit from recipe")}</option>
+                {waterProfiles.map((wp) => (
+                  <option key={wp.id} value={wp.id}>
+                    {wp.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label={tr("Geplanter Brautermin", "Planned Brew Date")}
+              hint={tr("Erscheint im Braukalender", "Appears in the brew calendar")}
             >
-              <option value="">{tr("Vom Rezept übernehmen", "Inherit from recipe")}</option>
-              {waterProfiles.map((wp) => (
-                <option key={wp.id} value={wp.id}>
-                  {wp.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              <Input
+                type="date"
+                value={brewForm.planned_date}
+                onChange={(e) => setBrewForm({ ...brewForm, planned_date: e.target.value })}
+              />
+            </Field>
+          </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setBrewModalRecipe(null)}>
               {dict.common.cancel}

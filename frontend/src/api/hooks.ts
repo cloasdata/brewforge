@@ -273,6 +273,7 @@ export const useCreateBrewFromRecipe = () => {
         target_volume_l?: number;
         equipment_id?: number | null;
         water_profile_id?: number | null;
+        brewed_at?: string | null;
       };
     }) =>
       apiRequest<BrewDetail>(`/api/recipes/${recipeId}/create-brew`, {
@@ -284,6 +285,7 @@ export const useCreateBrewFromRecipe = () => {
       qc.invalidateQueries({ queryKey: ["recipes"] });
       qc.invalidateQueries({ queryKey: ["recipe", vars.recipeId] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 };
@@ -319,6 +321,7 @@ export const useCreateBrew = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brews"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 };
@@ -335,6 +338,7 @@ export const useUpdateBrew = (brewId: number) => {
       qc.setQueryData(["brew", brewId], updated);
       qc.invalidateQueries({ queryKey: ["brews"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 };
@@ -347,6 +351,7 @@ export const useDeleteBrew = () => {
       qc.invalidateQueries({ queryKey: ["brews"] });
       qc.invalidateQueries({ queryKey: ["recipes"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 };

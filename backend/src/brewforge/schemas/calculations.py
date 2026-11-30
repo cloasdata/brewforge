@@ -53,7 +53,35 @@ class MashStepCalculationItem(BaseModel):
     infusion_water_l: float | None = None
     decoction_volume_l: float | None = None
     decoction_share_pct: float | None = None
+    strike_water_temp_c: float | None = None
+    added_grain_kg: float = 0.0
+    cumulative_grain_kg: float = 0.0
+    added_malt_names: list[str] = Field(default_factory=list)
+    malt_target: str = "hauptmaische"
+    mash_volume_l: float = 0.0
+    decoction_form: str = "dickmaische"
+    decoction_rest_temp_c: float | None = None
+    decoction_rest_min: int | None = None
+    decoction_boil_min: int | None = None
     notes: str = ""
+
+
+class MashTemperaturePointSchema(BaseModel):
+    min: int
+    main_temp_c: float
+    decoction_temp_c: float | None = None
+    label: str
+
+
+class VolumeTimelinePointSchema(BaseModel):
+    time_min: int
+    phase: str
+    label: str
+    vessel: str
+    volume_l: float
+    temp_c: float
+    fill_height_cm: float | None = None
+    rim_distance_cm: float | None = None
 
 
 class WaterAdditionCalculationItem(BaseModel):
@@ -73,6 +101,7 @@ class WaterBalanceSchema(BaseModel):
     grain_absorption_l: float
     mash_volume_l: float
     strike_temp_c: float
+    mash_in_target_temp_c: float = 57.0
 
 
 class WaterChemistrySchema(BaseModel):
@@ -88,6 +117,15 @@ class WaterChemistrySchema(BaseModel):
     sulfate_to_chloride_ratio: float
     estimated_mash_ph: float
     balance_label: str
+    # Water blend breakdown (when secondary water / RO water is mixed in)
+    blend_ratio_pct: float = 0.0
+    secondary_profile_name: str | None = None
+    primary_water_l: float = 0.0
+    secondary_water_l: float = 0.0
+    primary_mash_water_l: float = 0.0
+    secondary_mash_water_l: float = 0.0
+    primary_sparge_water_l: float = 0.0
+    secondary_sparge_water_l: float = 0.0
 
 
 class CarbonationSchema(BaseModel):
@@ -187,6 +225,8 @@ class BrewCalculationsSchema(BaseModel):
     yeasts: list[YeastCalculationItem]
     miscs: list[MiscCalculationItem]
     mash_schedule: list[MashStepCalculationItem]
+    mash_temperature_series: list[MashTemperaturePointSchema] = Field(default_factory=list)
+    volume_timeline: list[VolumeTimelinePointSchema] = Field(default_factory=list)
     water_additions_effective: list[WaterAdditionCalculationItem]
     water_balance: WaterBalanceSchema
     water_chemistry: WaterChemistrySchema | None = None

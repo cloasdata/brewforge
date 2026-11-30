@@ -1,7 +1,8 @@
 from typing import Any, ClassVar
 
 from litestar import Controller, get, patch, post
-from litestar.status_codes import HTTP_200_OK
+from litestar.exceptions import ClientException
+from litestar.status_codes import HTTP_200_OK, HTTP_409_CONFLICT
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +35,19 @@ class SystemController(Controller):
         self, session: AsyncSession, data: AppSettingsUpdate
     ) -> AppSettingsRead:
         row = await get_or_create_app_settings(session)
-        for k, v in data.model_dump(exclude_unset=True).items():
+        updates = data.model_dump(exclude_unset=True)
+        if "brew_number_start" in updates and updates["brew_number_start"] is not None:
+            requested = int(updates.pop("brew_number_start"))
+            if row.brew_number_start_locked:
+                if requested != row.brew_number_start:
+                    raise ClientException(
+                        status_code=HTTP_409_CONFLICT,
+                        detail="Die Start-Sudnummer wurde bereits einmalig festgelegt und kann nicht erneut geändert werden.",
+                    )
+            else:
+                row.brew_number_start = requested
+                row.brew_number_start_locked = True
+        for k, v in updates.items():
             setattr(row, k, v)
         await session.flush()
         await session.refresh(row)

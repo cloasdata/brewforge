@@ -8,8 +8,10 @@ import {
   Download,
   ExternalLink,
   Globe,
+  Hash,
   KeyRound,
   Languages,
+  Lock,
   Monitor,
   Moon,
   Palette,
@@ -77,6 +79,16 @@ export function SettingsPage() {
 
   const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
   const [pwFeedback, setPwFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [brewStartInput, setBrewStartInput] = useState("1");
+  const [brewStartFeedback, setBrewStartFeedback] = useState<{ ok: boolean; msg: string } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (appSettings) {
+      setBrewStartInput(String(appSettings.brew_number_start ?? 1));
+    }
+  }, [appSettings]);
 
   const [form, setForm] = useState({
     name: "",
@@ -595,6 +607,108 @@ export function SettingsPage() {
                 </Button>
               </div>
             </form>
+          </Card>
+
+          {/* One-Time Starting Brew Number Configuration */}
+          <Card>
+            <CardHeader
+              title={tr("Sudnummerierung (einmalig einstellbar)", "Brew Numbering (One-Time Setup)")}
+              subtitle={tr(
+                "Ideal beim Umstieg aus z. B. Kleiner Brauhelfer: Lege einmalig fest, ab welcher Sudnummer BrewForge weiterzählt.",
+                "Ideal when migrating from another brewing tool: set the starting brew number once."
+              )}
+              action={
+                appSettings?.brew_number_start_locked ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                    <Lock className="h-3 w-3" /> {tr("Einmalig festgelegt", "Locked")}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                    <Hash className="h-3 w-3" /> {tr("Noch konfigurierbar", "Configurable once")}
+                  </span>
+                )
+              }
+            />
+            <div className="p-5 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <Field
+                  label={tr("Start-Sudnummer für den nächsten Sud", "Starting Brew Number for Next Batch")}
+                  hint={
+                    appSettings?.brew_number_start_locked
+                      ? tr(
+                          `Festgelegt auf #${appSettings.brew_number_start}. Neue Sude zählen automatisch fortlaufend weiter.`,
+                          `Locked at #${appSettings.brew_number_start}. New brews continue sequentially.`
+                        )
+                      : tr(
+                          "Achtung: Nach dem Speichern wird diese Einstellung gesperrt.",
+                          "Warning: Once saved, this setting is permanently locked."
+                        )
+                  }
+                  className="max-w-xs"
+                >
+                  <Input
+                    type="number"
+                    min={1}
+                    max={999999}
+                    disabled={Boolean(appSettings?.brew_number_start_locked)}
+                    value={brewStartInput}
+                    onChange={(e) => setBrewStartInput(e.target.value)}
+                  />
+                </Field>
+                {!appSettings?.brew_number_start_locked && (
+                  <Button
+                    type="button"
+                    disabled={updateAppSettings.isPending}
+                    onClick={async () => {
+                      const num = Math.max(1, Math.floor(Number(brewStartInput) || 1));
+                      if (
+                        !window.confirm(
+                          tr(
+                            `Start-Sudnummer einmalig auf #${num} festlegen? Diese Einstellung kann danach nicht mehr geändert werden.`,
+                            `Permanently set starting brew number to #${num}? This setting cannot be changed afterwards.`
+                          )
+                        )
+                      ) {
+                        return;
+                      }
+                      setBrewStartFeedback(null);
+                      try {
+                        await updateAppSettings.mutateAsync({ brew_number_start: num });
+                        setBrewStartFeedback({
+                          ok: true,
+                          msg: tr(
+                            `Start-Sudnummer erfolgreich auf #${num} festgelegt.`,
+                            `Starting brew number locked to #${num}.`
+                          ),
+                        });
+                      } catch (err) {
+                        setBrewStartFeedback({
+                          ok: false,
+                          msg:
+                            err instanceof ApiError
+                              ? err.detail
+                              : tr("Konnte nicht gespeichert werden.", "Could not save setting."),
+                        });
+                      }
+                    }}
+                  >
+                    <Lock className="h-3.5 w-3.5" />{" "}
+                    {tr("Einmalig festlegen", "Set Permanently")}
+                  </Button>
+                )}
+              </div>
+              {brewStartFeedback && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                    brewStartFeedback.ok
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+                      : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+                  }`}
+                >
+                  {brewStartFeedback.msg}
+                </div>
+              )}
+            </div>
           </Card>
 
           <Card>

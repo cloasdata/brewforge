@@ -61,6 +61,10 @@ class Brew(TimestampMixin, Base):
     water_profile_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("water_profiles.id", ondelete="SET NULL"), nullable=True
     )
+    secondary_water_profile_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("water_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    water_blend_ratio_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     # Brew target parameters (copied from recipe & equipment on creation, customizable per brew)
     target_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
@@ -118,7 +122,10 @@ class Brew(TimestampMixin, Base):
     # Relationships
     recipe: Mapped[Recipe | None] = relationship("Recipe", back_populates="brews", lazy="selectin")
     equipment = relationship("Equipment", lazy="selectin")
-    water_profile = relationship("WaterProfile", lazy="selectin")
+    water_profile = relationship("WaterProfile", foreign_keys=[water_profile_id], lazy="selectin")
+    secondary_water_profile = relationship(
+        "WaterProfile", foreign_keys=[secondary_water_profile_id], lazy="selectin"
+    )
 
     malts: Mapped[list[BrewMalt]] = relationship(
         "BrewMalt",
@@ -191,6 +198,7 @@ class BrewMalt(Base):
     extract_potential_pct: Mapped[float] = mapped_column(Float, nullable=False, default=80.0)
     max_share_pct: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
     price_per_kg: Mapped[float] = mapped_column(Float, nullable=False, default=2.8)
+    mash_step_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     brew: Mapped[Brew] = relationship("Brew", back_populates="malts")
@@ -290,7 +298,14 @@ class BrewMashStep(Base):
     duration_min: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     ramp_rate_c_per_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     infusion_water_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True, default=98.0)
+    infusion_water_l_override: Mapped[float | None] = mapped_column(Float, nullable=True)
     decoction_boil_min: Mapped[int | None] = mapped_column(Integer, nullable=True, default=15)
+    decoction_rest_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    decoction_rest_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decoction_form: Mapped[str] = mapped_column(String(24), nullable=False, default="dickmaische")
+    decoction_share_override_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    grain_share_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    malt_target: Mapped[str] = mapped_column(String(24), nullable=False, default="hauptmaische")
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 

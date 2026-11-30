@@ -37,34 +37,154 @@ export function WaterTab<T extends BrewableEntity>({ draft, onChange }: Props<T>
     <div className="space-y-6">
       <Card>
         <CardHeader
-          title={tr("Ausgangswasser-Profil", "Source Water Profile")}
+          title={tr("Ausgangswasser & Wassermischung", "Source Water & Water Blending")}
           subtitle={tr(
-            "Wähle dein Leitungswasser- oder Zielprofil aus dem Rohstofflager",
-            "Choose your tap water or target profile from your inventory"
+            "Wähle dein Ausgangswasser und mische es optional mit Osmosewasser oder einem zweiten Wasserprofil",
+            "Choose your source water and optionally blend it with RO/distilled water or a second water profile"
           )}
         />
-        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-          <Field label={tr("Wasserprofil", "Water Profile")}>
-            <Select
-              value={draft.water_profile_id ?? ""}
-              onChange={(e) =>
-                onChange({
-                  water_profile_id: e.target.value ? Number(e.target.value) : null,
-                } as Partial<T>)
-              }
-            >
-              <option value="">{tr("Kein Wasserprofil ausgewählt", "No water profile selected")}</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} (RA {formatNum(p.residual_alkalinity_dh, 1)} °dH)
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {wc && (
-            <div className="rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-4 py-2.5 text-sm text-sky-900 dark:text-sky-200">
-              {tr("Geschmacksprofil", "Flavor Balance")}: <strong>{wc.balance_label}</strong> (SO₄:Cl ={" "}
-              <span className="tabular-nums">{formatNum(wc.sulfate_to_chloride_ratio, 2)}</span>)
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <Field label={tr("Hauptwasser (Ausgangsprofil)", "Primary Source Water")}>
+              <Select
+                value={draft.water_profile_id ?? ""}
+                onChange={(e) =>
+                  onChange({
+                    water_profile_id: e.target.value ? Number(e.target.value) : null,
+                  } as Partial<T>)
+                }
+              >
+                <option value="">{tr("Kein Wasserprofil ausgewählt", "No water profile selected")}</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (RA {formatNum(p.residual_alkalinity_dh, 1)} °dH)
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {wc && (
+              <div className="rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-4 py-2.5 text-sm text-sky-900 dark:text-sky-200">
+                {tr("Geschmacksprofil", "Flavor Balance")}: <strong>{wc.balance_label}</strong> (SO₄:Cl ={" "}
+                <span className="tabular-nums">{formatNum(wc.sulfate_to_chloride_ratio, 2)}</span>)
+              </div>
+            )}
+          </div>
+
+          {draft.water_profile_id && (
+            <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/40 p-4 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <Field
+                  label={tr("2. Mischwasser (Verschnitt)", "Secondary Blend Water")}
+                  hint={tr(
+                    "Standard: Osmosewasser / Destilliert (0 °dH, 0 mg/L)",
+                    "Default: RO / Distilled Water (0 °dH, 0 mg/L)"
+                  )}
+                >
+                  <Select
+                    value={draft.secondary_water_profile_id ?? ""}
+                    onChange={(e) =>
+                      onChange({
+                        secondary_water_profile_id: e.target.value ? Number(e.target.value) : null,
+                      } as Partial<T>)
+                    }
+                  >
+                    <option value="">
+                      {tr("Osmosewasser / Destilliert (0 mg/L)", "RO / Distilled Water (0 mg/L)")}
+                    </option>
+                    {profiles
+                      .filter((p) => p.id !== draft.water_profile_id)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (RA {formatNum(p.residual_alkalinity_dh, 1)} °dH)
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                <Field
+                  label={`${tr("Anteil 2. Wasser", "Secondary Water Share")}: ${formatNum(
+                    draft.water_blend_ratio_pct ?? 0,
+                    0
+                  )} %`}
+                  hint={tr(
+                    `Hauptwasser ${formatNum(100 - (draft.water_blend_ratio_pct ?? 0), 0)} % · Mischwasser ${formatNum(
+                      draft.water_blend_ratio_pct ?? 0,
+                      0
+                    )} %`,
+                    `Primary ${formatNum(100 - (draft.water_blend_ratio_pct ?? 0), 0)}% · Secondary ${formatNum(
+                      draft.water_blend_ratio_pct ?? 0,
+                      0
+                    )}%`
+                  )}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={draft.water_blend_ratio_pct ?? 0}
+                      onChange={(e) =>
+                        onChange({ water_blend_ratio_pct: Number(e.target.value) } as Partial<T>)
+                      }
+                      className="flex-1 accent-sky-600 cursor-pointer"
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      className="w-20 tabular-nums"
+                      value={draft.water_blend_ratio_pct ?? 0}
+                      onChange={(e) =>
+                        onChange({
+                          water_blend_ratio_pct: Math.max(
+                            0,
+                            Math.min(100, Number(e.target.value) || 0)
+                          ),
+                        } as Partial<T>)
+                      }
+                    />
+                  </div>
+                </Field>
+              </div>
+
+              {wc && wc.blend_ratio_pct > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                  <div className="rounded-lg border border-sky-200/80 dark:border-sky-900 bg-white dark:bg-stone-900 px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-stone-400">
+                      {tr("Gesamtwasser", "Total Water")}
+                    </div>
+                    <div className="font-semibold tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                      {formatNum(wc.primary_water_l, 1)} L +{" "}
+                      <span className="text-sky-700 dark:text-sky-400">
+                        {formatNum(wc.secondary_water_l, 1)} L
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-sky-200/80 dark:border-sky-900 bg-white dark:bg-stone-900 px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-stone-400">
+                      {tr("Hauptguss", "Mash Water")}
+                    </div>
+                    <div className="font-semibold tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                      {formatNum(wc.primary_mash_water_l, 1)} L +{" "}
+                      <span className="text-sky-700 dark:text-sky-400">
+                        {formatNum(wc.secondary_mash_water_l, 1)} L
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-sky-200/80 dark:border-sky-900 bg-white dark:bg-stone-900 px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-stone-400">
+                      {tr("Nachguss", "Sparge Water")}
+                    </div>
+                    <div className="font-semibold tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                      {formatNum(wc.primary_sparge_water_l, 1)} L +{" "}
+                      <span className="text-sky-700 dark:text-sky-400">
+                        {formatNum(wc.secondary_sparge_water_l, 1)} L
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

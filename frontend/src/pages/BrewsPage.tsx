@@ -51,6 +51,7 @@ export function BrewsPage() {
     target_volume_l: "20",
     target_og_plato: "12.5",
     target_ibu: "28",
+    planned_date: new Date().toISOString().slice(0, 10),
   });
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -64,6 +65,9 @@ export function BrewsPage() {
       target_volume_l: Number(form.target_volume_l) || 20,
       target_og_plato: Number(form.target_og_plato) || 12.5,
       target_ibu: Number(form.target_ibu) || 28,
+      brewed_at: form.planned_date
+        ? new Date(`${form.planned_date}T09:00:00`).toISOString()
+        : null,
     });
     setCreateOpen(false);
     navigate(`/sude/${created.id}`);
@@ -340,6 +344,16 @@ export function BrewsPage() {
               </Select>
             </Field>
           </div>
+          <Field
+            label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
+            hint={tr("Wird automatisch im Braukalender eingetragen", "Automatically added to the brew calendar")}
+          >
+            <Input
+              type="date"
+              value={form.planned_date}
+              onChange={(e) => setForm({ ...form, planned_date: e.target.value })}
+            />
+          </Field>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               {dict.common.cancel}

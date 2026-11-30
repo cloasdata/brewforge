@@ -13,6 +13,9 @@ IbuFormula = Literal["tinseth", "rager"]
 HopStage = Literal["vorderwuerze", "kochen", "whirlpool", "stopfen"]
 MiscStage = Literal["maischen", "kochen", "whirlpool", "gaerung", "abfuellung"]
 MashStepType = Literal["einmaischen", "temperatur", "infusion", "dekoktion"]
+DecoctionForm = Literal["dickmaische", "duennmaische", "laeutermaische"]
+MaltTarget = Literal["hauptmaische", "teilmaische"]
+PrimingAgent = Literal["haushaltszucker", "traubenzucker", "speise", "zwangskarbonisierung"]
 WaterAgent = Literal[
     "milchsaeure_80",
     "braugips",
@@ -38,6 +41,7 @@ class MaltItemInput(BaseModel):
     extract_potential_pct: float = Field(default=80.0, ge=0.0, le=100.0)
     max_share_pct: float = Field(default=100.0, ge=0.0, le=100.0)
     price_per_kg: float = Field(default=2.8, ge=0.0)
+    mash_step_index: int | None = Field(default=None, ge=0, le=30)
     sort_order: int = 0
 
 
@@ -119,7 +123,14 @@ class MashStepInput(BaseModel):
     duration_min: int = Field(default=30, ge=0, le=300)
     ramp_rate_c_per_min: float | None = Field(default=None, ge=0.1, le=10.0)
     infusion_water_temp_c: float | None = Field(default=98.0, ge=50.0, le=100.0)
+    infusion_water_l_override: float | None = Field(default=None, ge=0.0, le=5000.0)
     decoction_boil_min: int | None = Field(default=15, ge=0, le=90)
+    decoction_rest_temp_c: float | None = Field(default=None, ge=40.0, le=95.0)
+    decoction_rest_min: int | None = Field(default=None, ge=0, le=180)
+    decoction_form: DecoctionForm = "dickmaische"
+    decoction_share_override_pct: float | None = Field(default=None, ge=5.0, le=85.0)
+    grain_share_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    malt_target: MaltTarget = "hauptmaische"
     notes: str = ""
     sort_order: int = 0
 
@@ -151,6 +162,8 @@ class RecipeCreate(BaseModel):
     description: str = ""
     equipment_id: int | None = None
     water_profile_id: int | None = None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     target_volume_l: float = Field(default=20.0, ge=1.0, le=5000.0)
     og_mode: OgMode = "target_og"
     target_og_plato: float = Field(default=12.5, ge=1.0, le=40.0)
@@ -159,6 +172,8 @@ class RecipeCreate(BaseModel):
     boil_time_min: int = Field(default=60, ge=0, le=240)
     mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
     target_co2_g_l: float = Field(default=5.0, ge=1.0, le=10.0)
+    priming_agent: PrimingAgent = "haushaltszucker"
+    carbonation_temp_c: float = Field(default=20.0, ge=0.0, le=35.0)
     notes: str = ""
 
 
@@ -172,6 +187,8 @@ class RecipeUpdate(BaseModel):
     notes: str | None = None
     equipment_id: int | None = None
     water_profile_id: int | None = None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float | None = Field(default=None, ge=0.0, le=100.0)
 
     target_volume_l: float | None = Field(default=None, ge=1.0, le=5000.0)
     og_mode: OgMode | None = None
@@ -192,6 +209,8 @@ class RecipeUpdate(BaseModel):
     heating_rate_c_per_min: float | None = Field(default=None, ge=0.1, le=10.0)
     energy_cost: float | None = Field(default=None, ge=0.0)
     target_co2_g_l: float | None = Field(default=None, ge=1.0, le=10.0)
+    priming_agent: PrimingAgent | None = None
+    carbonation_temp_c: float | None = Field(default=None, ge=0.0, le=35.0)
     grain_temp_c: float | None = Field(default=None, ge=-5.0, le=50.0)
     mash_in_target_temp_c: float | None = Field(default=None, ge=30.0, le=85.0)
 
@@ -208,6 +227,7 @@ class CreateBrewFromRecipeRequest(BaseModel):
     target_volume_l: float | None = Field(default=None, ge=1.0, le=5000.0)
     equipment_id: int | None = None
     water_profile_id: int | None = None
+    brewed_at: datetime | None = None
 
 
 class LinkedBrewMini(BaseModel):
@@ -257,6 +277,8 @@ class RecipeDetailRead(BaseModel):
     notes: str
     equipment_id: int | None
     water_profile_id: int | None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float = 0.0
 
     target_volume_l: float
     og_mode: OgMode
@@ -277,6 +299,8 @@ class RecipeDetailRead(BaseModel):
     heating_rate_c_per_min: float
     energy_cost: float
     target_co2_g_l: float
+    priming_agent: str = "haushaltszucker"
+    carbonation_temp_c: float = 20.0
     grain_temp_c: float
     mash_in_target_temp_c: float
 

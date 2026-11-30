@@ -55,6 +55,8 @@ class BrewCreate(BaseModel):
     style: str = ""
     equipment_id: int | None = None
     water_profile_id: int | None = None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     target_volume_l: float = Field(default=20.0, ge=1.0, le=5000.0)
     og_mode: OgMode = "target_og"
     target_og_plato: float = Field(default=12.5, ge=1.0, le=40.0)
@@ -63,6 +65,8 @@ class BrewCreate(BaseModel):
     boil_time_min: int = Field(default=60, ge=0, le=240)
     mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
     target_co2_g_l: float = Field(default=5.0, ge=1.0, le=10.0)
+    priming_agent: PrimingAgent = "haushaltszucker"
+    brewed_at: datetime | None = None
     notes: str = ""
 
 
@@ -81,6 +85,8 @@ class BrewUpdate(BaseModel):
     recipe_id: int | None = None
     equipment_id: int | None = None
     water_profile_id: int | None = None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float | None = Field(default=None, ge=0.0, le=100.0)
 
     target_volume_l: float | None = Field(default=None, ge=1.0, le=5000.0)
     og_mode: OgMode | None = None
@@ -187,6 +193,8 @@ class BrewDetailRead(BaseModel):
     status: BrewStatus
     equipment_id: int | None
     water_profile_id: int | None
+    secondary_water_profile_id: int | None = None
+    water_blend_ratio_pct: float = 0.0
 
     target_volume_l: float
     og_mode: OgMode

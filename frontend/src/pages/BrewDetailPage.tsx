@@ -44,6 +44,8 @@ function serializeBrewPayload(d: BrewDetail) {
     status: d.status,
     equipment_id: d.equipment_id,
     water_profile_id: d.water_profile_id,
+    secondary_water_profile_id: d.secondary_water_profile_id,
+    water_blend_ratio_pct: d.water_blend_ratio_pct,
     target_volume_l: d.target_volume_l,
     og_mode: d.og_mode,
     target_og_plato: d.target_og_plato,

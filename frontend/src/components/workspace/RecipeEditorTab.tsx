@@ -11,6 +11,7 @@ import type {
   MiscItem,
   MiscStage,
   OgMode,
+  PrimingAgent,
   YeastItem,
 } from "../../api/types";
 import { useI18n } from "../../context/I18nContext";
@@ -384,15 +385,33 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                   <option value="rager">Rager</option>
                 </Select>
               </Field>
-              <Field label={tr("Brauanlage", "Equipment")}>
+              <Field
+                label={tr("Brauanlage", "Equipment")}
+                hint={tr("Wechsel übernimmt Anlagenwerte", "Switch adopts gear params")}
+              >
                 <Select
                   disabled={readOnly}
                   value={draft.equipment_id ?? ""}
-                  onChange={(e) =>
-                    onChange({
-                      equipment_id: e.target.value ? Number(e.target.value) : null,
-                    } as Partial<T>)
-                  }
+                  onChange={(e) => {
+                    const nextId = e.target.value ? Number(e.target.value) : null;
+                    const sel = equipmentList.find((eq) => eq.id === nextId);
+                    if (sel) {
+                      onChange({
+                        equipment_id: sel.id,
+                        mash_efficiency_pct: sel.mash_efficiency_pct,
+                        evaporation_rate_l_per_h: sel.evaporation_rate_l_per_h,
+                        trub_loss_l: sel.trub_loss_l,
+                        underlet_water_l: sel.underlet_water_l,
+                        grain_absorption_l_per_kg: sel.grain_absorption_l_per_kg,
+                        cooling_shrinkage_pct: sel.cooling_shrinkage_pct,
+                        whirlpool_isomerization_min: sel.whirlpool_isomerization_min,
+                        heating_rate_c_per_min: sel.heating_rate_c_per_min,
+                        energy_cost: sel.energy_cost_per_brew,
+                      } as Partial<T>);
+                    } else {
+                      onChange({ equipment_id: null } as Partial<T>);
+                    }
+                  }}
                 >
                   <option value="">{tr("Individuell", "Custom")}</option>
                   {equipmentList.map((eq) => (
@@ -402,6 +421,52 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                   ))}
                 </Select>
               </Field>
+            </div>
+
+            {/* Carbonation Target & Method directly in Recipe / Brew */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 p-3.5 items-end">
+              <Field label={tr("Ziel-Karbonisierung (g/L CO₂)", "Target Carbonation (g/L CO₂)")}>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min={1}
+                  max={10}
+                  disabled={readOnly}
+                  value={draft.target_co2_g_l}
+                  onChange={(e) =>
+                    onChange({ target_co2_g_l: Number(e.target.value) } as Partial<T>)
+                  }
+                />
+              </Field>
+              <Field label={tr("Art der Karbonisierung", "Carbonation Method")}>
+                <Select
+                  disabled={readOnly}
+                  value={draft.priming_agent || "haushaltszucker"}
+                  onChange={(e) =>
+                    onChange({ priming_agent: e.target.value as PrimingAgent } as Partial<T>)
+                  }
+                >
+                  {Object.entries(dict.primingAgent).map(([k, lbl]) => (
+                    <option key={k} value={k}>
+                      {lbl}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs">
+                <div className="text-[10px] uppercase tracking-wider text-stone-400">
+                  {tr("Berechnete Karbonisierung", "Calculated Priming")}
+                </div>
+                <div className="font-bold tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
+                  {draft.priming_agent === "traubenzucker"
+                    ? `${formatNum(calc.carbonation.dextrose_total_g, 0)} g (${formatNum(calc.carbonation.dextrose_g_per_l, 1)} g/L)`
+                    : draft.priming_agent === "speise"
+                      ? `${formatNum(calc.carbonation.speise_total_l, 2)} L ${tr("Speise", "Speise")}`
+                      : draft.priming_agent === "zwangskarbonisierung"
+                        ? `${formatNum(calc.carbonation.keg_pressure_bar, 2)} bar (${tr("Keg", "Keg")})`
+                        : `${formatNum(calc.carbonation.sugar_total_g, 0)} g (${formatNum(calc.carbonation.sugar_g_per_l, 1)} g/L)`}
+                </div>
+              </div>
             </div>
           </div>
         </Card>
@@ -459,6 +524,7 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                         : tr("Menge (kg)", "Amount (kg)")}
                     </th>
                     <th className="px-3 py-2.5 w-36">{tr("Farbe (EBC)", "Color (EBC)")}</th>
+                    <th className="px-3 py-2.5 w-36">{tr("Zugabe (Maische)", "Mash Step")}</th>
                     <th className="px-3 py-2.5 text-right w-28">
                       {draft.og_mode === "target_og"
                         ? tr("Menge (kg)", "Amount (kg)")
@@ -471,7 +537,7 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                 <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                   {draft.malts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-7 text-center text-stone-400">
+                      <td colSpan={8} className="px-4 py-7 text-center text-stone-400">
                         {tr(
                           "Ziehe Malze aus der Palette rechts hierher oder klicke auf „+ Malz“.",
                           'Drag malts from the palette on the right or click "+ Malt".'
@@ -596,6 +662,35 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                                 size="sm"
                               />
                             </div>
+                          </td>
+                          <td className="px-3 py-2">
+                            <Select
+                              disabled={readOnly}
+                              className="text-xs"
+                              value={m.mash_step_index ?? ""}
+                              onChange={(e) => {
+                                const upd = [...draft.malts];
+                                upd[idx] = {
+                                  ...m,
+                                  mash_step_index:
+                                    e.target.value === "" ? null : Number(e.target.value),
+                                };
+                                onChange({ malts: upd } as Partial<T>);
+                              }}
+                            >
+                              <option value="">
+                                {draft.mash_steps[0]
+                                  ? `1. ${draft.mash_steps[0].name}`
+                                  : tr("Einmaischen", "Mash-In")}
+                              </option>
+                              {draft.mash_steps.map((step, sIdx) =>
+                                sIdx === 0 ? null : (
+                                  <option key={sIdx} value={sIdx}>
+                                    {sIdx + 1}. {step.name} ({step.temp_c} °C)
+                                  </option>
+                                )
+                              )}
+                            </Select>
                           </td>
                           <td className="px-3 py-2 text-right font-semibold tabular-nums">
                             {draft.og_mode === "target_og"

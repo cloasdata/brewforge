@@ -31,6 +31,11 @@ class Recipe(TimestampMixin, Base):
     water_profile_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("water_profiles.id", ondelete="SET NULL"), nullable=True
     )
+    secondary_water_profile_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("water_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    # 0-100%: share of secondary water (or RO/distilled 0 mg/L water when secondary_water_profile_id is None)
+    water_blend_ratio_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     # Core recipe parameters & calculation modes
     target_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
@@ -54,12 +59,17 @@ class Recipe(TimestampMixin, Base):
     heating_rate_c_per_min: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     energy_cost: Mapped[float] = mapped_column(Float, nullable=False, default=4.5)
     target_co2_g_l: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
+    priming_agent: Mapped[str] = mapped_column(String(40), nullable=False, default="haushaltszucker")
+    carbonation_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
     grain_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
     mash_in_target_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=57.0)
 
     # Relationships
     equipment = relationship("Equipment", lazy="selectin")
-    water_profile = relationship("WaterProfile", lazy="selectin")
+    water_profile = relationship("WaterProfile", foreign_keys=[water_profile_id], lazy="selectin")
+    secondary_water_profile = relationship(
+        "WaterProfile", foreign_keys=[secondary_water_profile_id], lazy="selectin"
+    )
     brews: Mapped[list[Brew]] = relationship(
         "Brew",
         back_populates="recipe",
@@ -131,6 +141,8 @@ class RecipeMalt(Base):
     extract_potential_pct: Mapped[float] = mapped_column(Float, nullable=False, default=80.0)
     max_share_pct: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
     price_per_kg: Mapped[float] = mapped_column(Float, nullable=False, default=2.8)
+    # Optional 0-based mash step index where this malt is added (None = Mash-In / first step)
+    mash_step_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     recipe: Mapped[Recipe] = relationship("Recipe", back_populates="malts")
@@ -234,7 +246,17 @@ class RecipeMashStep(Base):
     duration_min: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     ramp_rate_c_per_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     infusion_water_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True, default=98.0)
+    infusion_water_l_override: Mapped[float | None] = mapped_column(Float, nullable=True)
     decoction_boil_min: Mapped[int | None] = mapped_column(Integer, nullable=True, default=15)
+    decoction_rest_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    decoction_rest_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # dickmaische | duennmaische | laeutermaische
+    decoction_form: Mapped[str] = mapped_column(String(24), nullable=False, default="dickmaische")
+    decoction_share_override_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Optional manual grain bill share (%) added at this step (e.g. partial mash-in / late dark malt)
+    grain_share_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # hauptmaische | teilmaische (for adding malt into a decoction partial mash)
+    malt_target: Mapped[str] = mapped_column(String(24), nullable=False, default="hauptmaische")
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 

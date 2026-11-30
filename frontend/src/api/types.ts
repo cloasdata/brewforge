@@ -5,6 +5,8 @@ export type IbuFormula = "tinseth" | "rager";
 export type HopStage = "vorderwuerze" | "kochen" | "whirlpool" | "stopfen";
 export type MiscStage = "maischen" | "kochen" | "whirlpool" | "gaerung" | "abfuellung";
 export type MashStepType = "einmaischen" | "temperatur" | "infusion" | "dekoktion";
+export type DecoctionForm = "dickmaische" | "duennmaische" | "laeutermaische";
+export type MaltTarget = "hauptmaische" | "teilmaische";
 export type WaterAgent =
   | "milchsaeure_80"
   | "braugips"
@@ -154,6 +156,8 @@ export interface AppSettings {
   landing_show_brewery: boolean;
   landing_show_about: boolean;
   landing_show_brews: boolean;
+  brew_number_start: number;
+  brew_number_start_locked: boolean;
 }
 
 export interface PublicLandingBreweryInfo {
@@ -351,6 +355,10 @@ export interface Equipment {
   grain_absorption_l_per_kg: number;
   mash_tun_volume_l: number;
   boil_kettle_volume_l: number;
+  mash_tun_diameter_cm: number | null;
+  mash_tun_height_cm: number | null;
+  boil_kettle_diameter_cm: number | null;
+  boil_kettle_height_cm: number | null;
   whirlpool_isomerization_min: number;
   heating_rate_c_per_min: number;
   cooling_shrinkage_pct: number;
@@ -457,6 +465,7 @@ export interface MaltItem {
   extract_potential_pct: number;
   max_share_pct: number;
   price_per_kg: number;
+  mash_step_index?: number | null;
   sort_order?: number;
 }
 
@@ -522,7 +531,14 @@ export interface MashStepItem {
   duration_min: number;
   ramp_rate_c_per_min: number | null;
   infusion_water_temp_c: number | null;
+  infusion_water_l_override?: number | null;
   decoction_boil_min: number | null;
+  decoction_rest_temp_c?: number | null;
+  decoction_rest_min?: number | null;
+  decoction_form?: DecoctionForm;
+  decoction_share_override_pct?: number | null;
+  grain_share_pct?: number | null;
+  malt_target?: MaltTarget;
   notes: string;
   sort_order?: number;
 }
@@ -573,7 +589,35 @@ export interface MashStepComputed {
   infusion_water_l: number | null;
   decoction_volume_l: number | null;
   decoction_share_pct: number | null;
+  strike_water_temp_c?: number | null;
+  added_grain_kg: number;
+  cumulative_grain_kg: number;
+  added_malt_names: string[];
+  malt_target: MaltTarget;
+  mash_volume_l: number;
+  decoction_form: DecoctionForm;
+  decoction_rest_temp_c?: number | null;
+  decoction_rest_min?: number | null;
+  decoction_boil_min?: number | null;
   notes: string;
+}
+
+export interface MashTemperaturePoint {
+  min: number;
+  main_temp_c: number;
+  decoction_temp_c: number | null;
+  label: string;
+}
+
+export interface VolumeTimelinePoint {
+  time_min: number;
+  phase: string;
+  label: string;
+  vessel: "maischebottich" | "sudpfanne" | "gaerfass" | string;
+  volume_l: number;
+  temp_c: number;
+  fill_height_cm: number | null;
+  rim_distance_cm: number | null;
 }
 
 export interface BrewCalculations {
@@ -636,6 +680,8 @@ export interface BrewCalculations {
     cost_eur: number;
   }>;
   mash_schedule: MashStepComputed[];
+  mash_temperature_series: MashTemperaturePoint[];
+  volume_timeline: VolumeTimelinePoint[];
   water_additions_effective: Array<{
     agent: WaterAgent;
     effective_amount: number;
@@ -652,6 +698,7 @@ export interface BrewCalculations {
     grain_absorption_l: number;
     mash_volume_l: number;
     strike_temp_c: number;
+    mash_in_target_temp_c: number;
   };
   water_chemistry: {
     base_residual_alkalinity_dh: number;
@@ -666,6 +713,14 @@ export interface BrewCalculations {
     sulfate_to_chloride_ratio: number;
     estimated_mash_ph: number;
     balance_label: string;
+    blend_ratio_pct: number;
+    secondary_profile_name: string | null;
+    primary_water_l: number;
+    secondary_water_l: number;
+    primary_mash_water_l: number;
+    secondary_mash_water_l: number;
+    primary_sparge_water_l: number;
+    secondary_sparge_water_l: number;
   } | null;
   carbonation: {
     target_co2_g_l: number;
@@ -720,6 +775,8 @@ export interface BrewableEntity {
   notes: string;
   equipment_id: number | null;
   water_profile_id: number | null;
+  secondary_water_profile_id: number | null;
+  water_blend_ratio_pct: number;
 
   target_volume_l: number;
   og_mode: OgMode;
@@ -740,6 +797,7 @@ export interface BrewableEntity {
   heating_rate_c_per_min: number;
   energy_cost: number;
   target_co2_g_l: number;
+  priming_agent: PrimingAgent;
   grain_temp_c: number;
   mash_in_target_temp_c: number;
 
@@ -790,6 +848,7 @@ export interface RecipeDetail extends BrewableEntity {
   version: string;
   is_locked: boolean;
   description: string;
+  carbonation_temp_c: number;
   created_at: string;
   updated_at: string;
   brews: LinkedBrewMini[];

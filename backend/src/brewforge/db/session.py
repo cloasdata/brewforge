@@ -89,8 +89,23 @@ class DatabaseManager:
                 raise
 
 
+def _add_missing_columns(
+    sync_conn: Connection,
+    inspector: Any,
+    tables: set[str],
+    table_name: str,
+    columns: list[tuple[str, str]],
+) -> None:
+    if table_name not in tables:
+        return
+    existing = {col["name"] for col in inspector.get_columns(table_name)}
+    for col_name, col_ddl in columns:
+        if col_name not in existing:
+            sync_conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+
+
 def _ensure_incremental_columns(sync_conn: Connection) -> None:
-    """Safely add newly introduced columns on existing SQLite/PostgreSQL/MySQL databases."""
+    """Safely add newly introduced columns on existing SQLite/PostgreSQL/MySQL production databases."""
     import secrets
 
     from brewforge.services.rating_guard import generate_lot_code
@@ -98,20 +113,52 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
     inspector = inspect(sync_conn)
     tables = set(inspector.get_table_names())
 
-    if "app_settings" in tables:
-        existing = {col["name"] for col in inspector.get_columns("app_settings")}
-        additions = [
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "app_settings",
+        [
             ("landing_show_brewery", "BOOLEAN NOT NULL DEFAULT TRUE"),
             ("landing_show_about", "BOOLEAN NOT NULL DEFAULT TRUE"),
             ("landing_show_brews", "BOOLEAN NOT NULL DEFAULT FALSE"),
-        ]
-        for col_name, col_ddl in additions:
-            if col_name not in existing:
-                sync_conn.execute(text(f"ALTER TABLE app_settings ADD COLUMN {col_name} {col_ddl}"))
+            ("brew_number_start", "INTEGER NOT NULL DEFAULT 1"),
+            ("brew_number_start_locked", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ],
+    )
 
-    if "brews" in tables:
-        existing = {col["name"] for col in inspector.get_columns("brews")}
-        brew_additions = [
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "equipment",
+        [
+            ("mash_tun_diameter_cm", "FLOAT"),
+            ("mash_tun_height_cm", "FLOAT"),
+            ("boil_kettle_diameter_cm", "FLOAT"),
+            ("boil_kettle_height_cm", "FLOAT"),
+        ],
+    )
+
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "recipes",
+        [
+            ("secondary_water_profile_id", "INTEGER"),
+            ("water_blend_ratio_pct", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("priming_agent", "VARCHAR(40) NOT NULL DEFAULT 'haushaltszucker'"),
+            ("carbonation_temp_c", "FLOAT NOT NULL DEFAULT 20.0"),
+        ],
+    )
+
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "brews",
+        [
             ("rating_qr_key", "VARCHAR(32) NOT NULL DEFAULT ''"),
             ("rating_verification_mode", "VARCHAR(24) NOT NULL DEFAULT 'label_or_qr'"),
             ("rating_challenge_type", "VARCHAR(24) NOT NULL DEFAULT 'lot'"),
@@ -119,11 +166,39 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("best_before_date", "DATE"),
             ("rating_challenge_prompt", "VARCHAR(240) NOT NULL DEFAULT ''"),
             ("rating_challenge_answer", "VARCHAR(120) NOT NULL DEFAULT ''"),
-        ]
-        for col_name, col_ddl in brew_additions:
-            if col_name not in existing:
-                sync_conn.execute(text(f"ALTER TABLE brews ADD COLUMN {col_name} {col_ddl}"))
+            ("secondary_water_profile_id", "INTEGER"),
+            ("water_blend_ratio_pct", "FLOAT NOT NULL DEFAULT 0.0"),
+        ],
+    )
 
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "recipe_malts",
+        [("mash_step_index", "INTEGER")],
+    )
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "brew_malts",
+        [("mash_step_index", "INTEGER")],
+    )
+
+    mash_step_additions = [
+        ("infusion_water_l_override", "FLOAT"),
+        ("decoction_rest_temp_c", "FLOAT"),
+        ("decoction_rest_min", "INTEGER"),
+        ("decoction_form", "VARCHAR(24) NOT NULL DEFAULT 'dickmaische'"),
+        ("decoction_share_override_pct", "FLOAT"),
+        ("grain_share_pct", "FLOAT"),
+        ("malt_target", "VARCHAR(24) NOT NULL DEFAULT 'hauptmaische'"),
+    ]
+    _add_missing_columns(sync_conn, inspector, tables, "recipe_mash_steps", mash_step_additions)
+    _add_missing_columns(sync_conn, inspector, tables, "brew_mash_steps", mash_step_additions)
+
+    if "brews" in tables:
         # Backfill empty QR keys & Lot codes for pre-existing brews
         rows = sync_conn.execute(
             text("SELECT id, brew_number, rating_qr_key, bottle_lot_code FROM brews")

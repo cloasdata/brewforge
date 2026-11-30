@@ -18,3 +18,6 @@ class AppSettings(TimestampMixin, Base):
     landing_show_brewery: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     landing_show_about: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     landing_show_brews: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # One-time configurable starting brew number (e.g. when migrating from Kleiner Brauhelfer)
+    brew_number_start: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    brew_number_start_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

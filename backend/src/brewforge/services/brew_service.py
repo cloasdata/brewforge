@@ -38,8 +38,12 @@ async def reload_brew(session: AsyncSession, brew_id: int) -> Brew:
 
 
 async def next_brew_number(session: AsyncSession) -> int:
+    from brewforge.api.system import get_or_create_app_settings
+
     result = await session.execute(select(func.coalesce(func.max(Brew.brew_number), 0)))
-    return int(result.scalar_one()) + 1
+    max_existing = int(result.scalar_one())
+    app_settings = await get_or_create_app_settings(session)
+    return max(max_existing + 1, int(app_settings.brew_number_start or 1))
 
 
 def to_brew_summary(brew: Brew) -> BrewSummaryRead:
@@ -125,6 +129,8 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
         status="geplant",
         equipment_id=eq.id if eq else None,
         water_profile_id=wp.id if wp else None,
+        secondary_water_profile_id=payload.secondary_water_profile_id,
+        water_blend_ratio_pct=payload.water_blend_ratio_pct,
         target_volume_l=payload.target_volume_l,
         og_mode=payload.og_mode,
         target_og_plato=payload.target_og_plato,
@@ -142,6 +148,8 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
         heating_rate_c_per_min=eq.heating_rate_c_per_min if eq else 1.0,
         energy_cost=eq.energy_cost_per_brew if eq else 4.5,
         target_co2_g_l=payload.target_co2_g_l,
+        priming_agent=payload.priming_agent,
+        brewed_at=payload.brewed_at,
         notes=payload.notes,
         mash_steps=[
             BrewMashStep(name="Einmaischen", step_type="einmaischen", temp_c=57.0, duration_min=0, sort_order=0),
@@ -171,6 +179,7 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
             update_data.setdefault("trub_loss_l", new_eq.trub_loss_l)
             update_data.setdefault("underlet_water_l", new_eq.underlet_water_l)
             update_data.setdefault("grain_absorption_l_per_kg", new_eq.grain_absorption_l_per_kg)
+            update_data.setdefault("cooling_shrinkage_pct", new_eq.cooling_shrinkage_pct)
             update_data.setdefault("whirlpool_isomerization_min", new_eq.whirlpool_isomerization_min)
             update_data.setdefault("heating_rate_c_per_min", new_eq.heating_rate_c_per_min)
             update_data.setdefault("energy_cost", new_eq.energy_cost_per_brew)
@@ -193,6 +202,7 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
                 extract_potential_pct=m.extract_potential_pct,
                 max_share_pct=m.max_share_pct,
                 price_per_kg=m.price_per_kg,
+                mash_step_index=m.mash_step_index,
                 sort_order=idx,
             )
             for idx, m in enumerate(payload.malts)
@@ -270,12 +280,26 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
                 duration_min=s.duration_min,
                 ramp_rate_c_per_min=s.ramp_rate_c_per_min,
                 infusion_water_temp_c=s.infusion_water_temp_c,
+                infusion_water_l_override=s.infusion_water_l_override,
                 decoction_boil_min=s.decoction_boil_min,
+                decoction_rest_temp_c=s.decoction_rest_temp_c,
+                decoction_rest_min=s.decoction_rest_min,
+                decoction_form=s.decoction_form,
+                decoction_share_override_pct=s.decoction_share_override_pct,
+                grain_share_pct=s.grain_share_pct,
+                malt_target=s.malt_target,
                 notes=s.notes,
                 sort_order=idx,
             )
             for idx, s in enumerate(payload.mash_steps)
         ]
+        # Keep mash_in_target_temp_c synchronized with the mash schedule's mash-in step
+        first_mash_in = next(
+            (s.temp_c for s in payload.mash_steps if s.step_type == "einmaischen"),
+            payload.mash_steps[0].temp_c if payload.mash_steps else None,
+        )
+        if first_mash_in is not None:
+            brew.mash_in_target_temp_c = first_mash_in
 
     if "water_additions" in update_data and payload.water_additions is not None:
         brew.water_additions = [
@@ -305,6 +329,8 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
         notes=brew.notes,
         equipment_id=brew.equipment_id,
         water_profile_id=brew.water_profile_id,
+        secondary_water_profile_id=brew.secondary_water_profile_id,
+        water_blend_ratio_pct=brew.water_blend_ratio_pct,
         target_volume_l=brew.target_volume_l,
         og_mode=brew.og_mode,
         target_og_plato=brew.target_og_plato,
@@ -323,6 +349,8 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
         heating_rate_c_per_min=brew.heating_rate_c_per_min,
         energy_cost=brew.energy_cost,
         target_co2_g_l=brew.target_co2_g_l,
+        priming_agent=brew.priming_agent,
+        carbonation_temp_c=brew.bottling_temp_c,
         grain_temp_c=brew.grain_temp_c,
         mash_in_target_temp_c=brew.mash_in_target_temp_c,
         malts=[
@@ -338,6 +366,7 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
                 extract_potential_pct=m.extract_potential_pct,
                 max_share_pct=m.max_share_pct,
                 price_per_kg=m.price_per_kg,
+                mash_step_index=m.mash_step_index,
                 sort_order=m.sort_order,
             )
             for m in brew.malts
@@ -407,7 +436,14 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
                 duration_min=s.duration_min,
                 ramp_rate_c_per_min=s.ramp_rate_c_per_min,
                 infusion_water_temp_c=s.infusion_water_temp_c,
+                infusion_water_l_override=s.infusion_water_l_override,
                 decoction_boil_min=s.decoction_boil_min,
+                decoction_rest_temp_c=s.decoction_rest_temp_c,
+                decoction_rest_min=s.decoction_rest_min,
+                decoction_form=s.decoction_form,
+                decoction_share_override_pct=s.decoction_share_override_pct,
+                grain_share_pct=s.grain_share_pct,
+                malt_target=s.malt_target,
                 notes=s.notes,
                 sort_order=s.sort_order,
             )

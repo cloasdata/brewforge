@@ -106,15 +106,16 @@ class CalendarController(Controller):
                 if ev.reminder_active:
                     reminders.append(rem)
 
-        # 2. Brews (visualize brew day & bottling/conditioning readiness in the calendar)
+        # 2. Brews (visualize planned/actual brew day & bottling/conditioning readiness in the calendar)
         for b in brews:
             if b.brewed_at:
+                prefix = "Geplanter Brautag" if b.status == "geplant" else "Brautag"
                 timeline.append(
                     CalendarTimelineItem(
                         id=f"brew-day-{b.id}",
                         kind="brew_day",
                         date=b.brewed_at.date(),
-                        title=f"Brautag: #{b.brew_number} {b.name}",
+                        title=f"{prefix}: #{b.brew_number} {b.name}",
                         subtitle=f"{b.style or 'Sud'} · {b.target_volume_l:.0f} L",
                         status=b.status,
                         link_path=f"/sude/{b.id}",
