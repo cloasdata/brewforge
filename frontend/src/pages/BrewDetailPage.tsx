@@ -35,6 +35,12 @@ function serializeBrewPayload(d: BrewDetail) {
     style: d.style,
     label_image_url: d.label_image_url,
     is_public_profile: d.is_public_profile,
+    rating_verification_mode: d.rating_verification_mode,
+    rating_challenge_type: d.rating_challenge_type,
+    bottle_lot_code: d.bottle_lot_code,
+    best_before_date: d.best_before_date,
+    rating_challenge_prompt: d.rating_challenge_prompt,
+    rating_challenge_answer: d.rating_challenge_answer,
     status: d.status,
     equipment_id: d.equipment_id,
     water_profile_id: d.water_profile_id,
@@ -101,6 +107,7 @@ export function BrewDetailPage() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [includeQrUnlock, setIncludeQrUnlock] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -357,7 +364,11 @@ export function BrewDetailPage() {
       {/* Shareable Beer Profile QR-Code & Direct Link Modal */}
       {draft.public_token && (() => {
         const publicBaseUrl = status?.public_base_url?.replace(/\/$/, "") || window.location.origin;
-        const publicUrl = `${publicBaseUrl}/p/${draft.public_token}`;
+        const plainUrl = `${publicBaseUrl}/p/${draft.public_token}`;
+        const qrUrl = draft.rating_qr_key
+          ? `${plainUrl}?qr=${encodeURIComponent(draft.rating_qr_key)}`
+          : plainUrl;
+        const shareUrl = includeQrUnlock ? qrUrl : plainUrl;
         return (
           <Modal
             open={qrModalOpen}
@@ -367,17 +378,43 @@ export function BrewDetailPage() {
             <div className="space-y-4">
               <p className="text-xs text-stone-500 dark:text-stone-400">
                 {tr(
-                  "Gib diesen Link oder QR-Code direkt weiter (z. B. per Messenger oder auf dem Etikett). Gäste sehen den Bier-Steckbrief ohne Login und können das Bier direkt bewerten – ohne dass Rezeptmengen sichtbar sind.",
-                  "Share this link or QR code directly (via chat or bottle label). Guests can view the beer profile and submit ratings without logging in — recipe details stay completely private."
+                  "Der Flaschen-QR-Code schaltet Bewertungen beim Scannen direkt frei. Der normale Link ohne QR-Parameter verlangt deine Flaschen-Prüfung (Lot-Code / MHD, konfigurierbar unter „Details, Kosten & QR“).",
+                  "Scanning the bottle QR code unlocks ratings directly. Plain web links require your bottle label challenge (Lot / Best Before, configurable under 'Details, Costs & QR')."
                 )}
               </p>
 
               <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200 dark:border-stone-700 bg-white p-5">
-                <QRCodeSVG value={publicUrl} size={190} level="M" />
-                <div className="mt-3 text-[11px] font-mono text-stone-600 break-all text-center select-all">
-                  {publicUrl}
+                <QRCodeSVG value={qrUrl} size={190} level="M" />
+                {draft.bottle_lot_code && (
+                  <div className="mt-2 rounded-full bg-stone-100 px-3 py-0.5 text-[11px] font-mono font-bold text-stone-700">
+                    Lot: {draft.bottle_lot_code}
+                  </div>
+                )}
+                <div className="mt-2 text-[11px] font-mono text-stone-600 break-all text-center select-all">
+                  {shareUrl}
                 </div>
               </div>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeQrUnlock}
+                  onChange={(e) => setIncludeQrUnlock(e.target.checked)}
+                  className="mt-0.5 accent-amber-600"
+                />
+                <span>
+                  <strong className="block text-stone-900 dark:text-stone-100">
+                    {tr(
+                      "Link mit direkter Bewertungs-Freigabe (wie QR-Scan)",
+                      "Share link with direct rating unlock (same as QR scan)"
+                    )}
+                  </strong>
+                  {tr(
+                    "Ohne Haken müssen Gäste erst den Etiketten-Code/MHD eingeben.",
+                    "Unchecked requires guests to enter the bottle label code / best before date."
+                  )}
+                </span>
+              </label>
 
               <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
                 <input
@@ -414,7 +451,7 @@ export function BrewDetailPage() {
                     variant="secondary"
                     size="sm"
                     onClick={async () => {
-                      await navigator.clipboard?.writeText(publicUrl);
+                      await navigator.clipboard?.writeText(shareUrl);
                       setCopiedUrl(true);
                       setTimeout(() => setCopiedUrl(false), 2000);
                     }}
@@ -428,7 +465,7 @@ export function BrewDetailPage() {
                   </Button>
                   {draft.is_public_profile && (
                     <a
-                      href={`/p/${draft.public_token}`}
+                      href={shareUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bf-primary)] px-3 py-1.5 text-xs font-medium text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)]"

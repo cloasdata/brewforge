@@ -356,6 +356,8 @@ async def seed_demo_data_if_empty(session: AsyncSession) -> bool:
     bottled_1 = now - timedelta(days=6)
     sud_1 = Brew(
         brew_number=1,
+        bottle_lot_code="BF-01-H7K4",
+        best_before_date=(bottled_1 + timedelta(days=180)).date(),
         recipe_id=rec_helles.id,
         name="Münchner Helles Klassik",
         style="Münchner Helles",
@@ -426,6 +428,8 @@ async def seed_demo_data_if_empty(session: AsyncSession) -> bool:
     brewed_2 = now - timedelta(days=6)
     sud_2 = Brew(
         brew_number=2,
+        bottle_lot_code="BF-02-P9M2",
+        best_before_date=(now + timedelta(days=150)).date(),
         recipe_id=rec_ipa.id,
         name="Pacific Crest IPA – Herbstsud",
         style="West Coast IPA",

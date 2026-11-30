@@ -22,6 +22,8 @@ export type PrimingAgent =
   | "zwangskarbonisierung";
 export type Severity = "ok" | "hinweis" | "warnung";
 export type EnergySource = "strom" | "fluessiggas" | "festbrennstoff";
+export type RatingVerificationMode = "label_or_qr" | "qr_only" | "open";
+export type RatingChallengeType = "lot" | "best_before" | "bottled_date" | "custom";
 
 export interface UserInfo {
   id: number;
@@ -57,6 +59,7 @@ export interface PublicBeerProfile {
   brewery_logo_url: string;
   brewed_at: string | null;
   bottled_at: string | null;
+  best_before_date: string | null;
   og_plato: number;
   abv_pct: number;
   kcal_per_100ml: number;
@@ -71,6 +74,13 @@ export interface PublicBeerProfile {
   serving_temp_label: string;
   rating_count: number;
   avg_overall_score: number | null;
+  rating_verification_mode: RatingVerificationMode;
+  rating_challenge_type: RatingChallengeType;
+  rating_challenge_prompt_de: string;
+  rating_challenge_prompt_en: string;
+  rating_unlocked_by_qr: boolean;
+  rating_attempts_remaining: number;
+  rating_locked_seconds: number;
 }
 
 export interface HealthResponse {
@@ -818,6 +828,13 @@ export interface BrewDetail extends BrewableEntity {
   brew_number: number;
   public_token: string;
   is_public_profile: boolean;
+  rating_qr_key: string;
+  rating_verification_mode: RatingVerificationMode;
+  rating_challenge_type: RatingChallengeType;
+  bottle_lot_code: string;
+  best_before_date: string | null;
+  rating_challenge_prompt: string;
+  rating_challenge_answer: string;
   recipe_id: number | null;
   recipe_name: string | null;
   status: BrewStatus;

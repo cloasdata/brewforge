@@ -320,3 +320,5 @@ class PublicBeerRatingInput(BaseModel):
     overall_score: int = Field(default=8, ge=1, le=10)
     aroma_notes: str = Field(default="", max_length=300)
     notes: str = ""
+    qr_key: str = Field(default="", max_length=64)
+    challenge_answer: str = Field(default="", max_length=120)

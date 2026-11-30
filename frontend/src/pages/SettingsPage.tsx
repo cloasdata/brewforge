@@ -147,6 +147,16 @@ export function SettingsPage() {
     if (!file) return;
     const dataUrl = await fileToResizedDataUrl(file, 512);
     setForm((prev) => ({ ...prev, logo_data_url: dataUrl }));
+    await updateBrewery.mutateAsync({ logo_data_url: dataUrl });
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2500);
+  };
+
+  const handleRemoveLogo = async () => {
+    setForm((prev) => ({ ...prev, logo_data_url: "" }));
+    await updateBrewery.mutateAsync({ logo_data_url: "" });
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2500);
   };
 
   const handleLoadDemo = async () => {
@@ -451,29 +461,30 @@ export function SettingsPage() {
             <form onSubmit={handleSaveBrewery} className="p-5 space-y-5">
               <div className="flex flex-wrap items-center gap-5">
                 <div className="h-24 w-24 rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 flex items-center justify-center overflow-hidden shrink-0">
-                  {form.logo_data_url ? (
-                    <img
-                      src={form.logo_data_url}
-                      alt={tr("Brauerei-Logo", "Brewery Logo")}
-                      className="h-full w-full object-contain p-1"
-                    />
-                  ) : (
-                    <Building2 className="h-9 w-9 text-stone-300 dark:text-stone-600" />
-                  )}
+                  <img
+                    src={form.logo_data_url || "/brewforge-logo.jpg"}
+                    alt={tr("Brauerei-Logo", "Brewery Logo")}
+                    className="h-full w-full object-contain p-1"
+                  />
                 </div>
                 <div className="space-y-2">
-                  <div className="text-sm font-semibold text-stone-800 dark:text-stone-200">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-stone-200">
                     {tr("Brauerei-Logo", "Brewery Logo")}
+                    {!form.logo_data_url && (
+                      <span className="rounded-full bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
+                        {tr("Standard-Logo", "Default Logo")}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-stone-500 dark:text-stone-400">
                     {tr(
-                      "PNG, JPG, WebP oder SVG – wird automatisch optimiert gespeichert.",
-                      "PNG, JPG, WebP, or SVG — automatically resized and stored."
+                      "PNG, JPG, WebP oder SVG – wird direkt gespeichert und erscheint auf Startseite, Sidebar, Sudberichten & Steckbriefen.",
+                      "PNG, JPG, WebP, or SVG — saved immediately and shown on landing page, sidebar, brew sheets & beer profiles."
                     )}
                   </p>
                   <div className="flex items-center gap-2">
                     <label className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 cursor-pointer">
-                      <Upload className="h-3.5 w-3.5" /> {tr("Logo hochladen", "Upload logo")}
+                      <Upload className="h-3.5 w-3.5" /> {tr("Eigenes Logo hochladen", "Upload custom logo")}
                       <input type="file" accept="image/*" onChange={handleLogoFile} className="hidden" />
                     </label>
                     {form.logo_data_url && (
@@ -481,9 +492,10 @@ export function SettingsPage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setForm((prev) => ({ ...prev, logo_data_url: "" }))}
+                        onClick={handleRemoveLogo}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-600" /> {tr("Entfernen", "Remove")}
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />{" "}
+                        {tr("Auf Standard zurücksetzen", "Reset to default")}
                       </Button>
                     )}
                   </div>

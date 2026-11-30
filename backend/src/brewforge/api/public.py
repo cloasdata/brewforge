@@ -1,8 +1,13 @@
 from datetime import date
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from litestar import Controller, get, post
-from litestar.exceptions import ClientException, NotFoundException
+from litestar import Controller, Request, get, post
+from litestar.exceptions import (
+    ClientException,
+    NotFoundException,
+    PermissionDeniedException,
+    TooManyRequestsException,
+)
 from litestar.status_codes import HTTP_201_CREATED
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +25,13 @@ from brewforge.schemas import (
     PublicTastingSubmitInput,
 )
 from brewforge.services.calculation_service import compute_calculations
+from brewforge.services.rating_guard import (
+    build_challenge_prompt,
+    extract_client_ip,
+    is_valid_qr_key,
+    rating_limiter,
+    verify_bottle_challenge,
+)
 
 
 def _serving_temp_label(style: str, abv_pct: float) -> str:
@@ -112,8 +124,10 @@ class PublicController(Controller):
     @get("/brews/{public_token:str}")
     async def get_public_beer_profile(
         self,
+        request: Request[Any, Any, Any],
         session: AsyncSession,
         public_token: str,
+        qr: str = "",
     ) -> PublicBeerProfileRead:
         brew = (
             await session.execute(select(Brew).where(Brew.public_token == public_token))
@@ -148,6 +162,11 @@ class PublicController(Controller):
         abv = calc.actual_abv_pct if calc.actual_abv_pct is not None else calc.expected_abv_pct
         og = calc.actual_og_plato if calc.actual_og_plato is not None else calc.og_plato
 
+        client_ip = extract_client_ip(request)
+        attempt_status = rating_limiter.get_status(client_ip, brew.public_token)
+        eff_type, prompt_de, prompt_en = build_challenge_prompt(brew)
+        unlocked_by_qr = is_valid_qr_key(brew, qr)
+
         return PublicBeerProfileRead(
             public_token=brew.public_token,
             brew_number=brew.brew_number,
@@ -160,6 +179,7 @@ class PublicController(Controller):
             brewery_logo_url=brewery.logo_data_url if brewery else "",
             brewed_at=brew.brewed_at,
             bottled_at=brew.bottled_at,
+            best_before_date=brew.best_before_date,
             og_plato=og,
             abv_pct=abv,
             kcal_per_100ml=calc.expected_kcal_per_100ml,
@@ -174,11 +194,19 @@ class PublicController(Controller):
             serving_temp_label=_serving_temp_label(brew.style, abv),
             rating_count=rating_count,
             avg_overall_score=avg_overall,
+            rating_verification_mode=brew.rating_verification_mode,  # type: ignore[arg-type]
+            rating_challenge_type=eff_type,  # type: ignore[arg-type]
+            rating_challenge_prompt_de=prompt_de,
+            rating_challenge_prompt_en=prompt_en,
+            rating_unlocked_by_qr=unlocked_by_qr,
+            rating_attempts_remaining=attempt_status.attempts_remaining,
+            rating_locked_seconds=attempt_status.locked_seconds,
         )
 
     @post("/brews/{public_token:str}/rate", status_code=HTTP_201_CREATED)
     async def rate_public_beer(
         self,
+        request: Request[Any, Any, Any],
         session: AsyncSession,
         public_token: str,
         data: PublicBeerRatingInput,
@@ -188,6 +216,47 @@ class PublicController(Controller):
         ).scalar_one_or_none()
         if brew is None or not brew.is_public_profile:
             raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+
+        client_ip = extract_client_ip(request)
+        status_before = rating_limiter.get_status(client_ip, brew.public_token)
+        if status_before.locked_seconds > 0:
+            mins = max(1, (status_before.locked_seconds + 59) // 60)
+            raise TooManyRequestsException(
+                detail=f"Zu viele Fehlversuche. Bitte in ca. {mins} Minute(n) erneut versuchen.",
+                extra={
+                    "attempts_remaining": 0,
+                    "locked_seconds": status_before.locked_seconds,
+                },
+            )
+
+        if not rating_limiter.check_rating_quota(client_ip, brew.public_token):
+            raise TooManyRequestsException(
+                detail="Du hast dieses Bier kürzlich bereits bewertet. Bitte später erneut versuchen."
+            )
+
+        ok, reason = verify_bottle_challenge(brew, data.qr_key, data.challenge_answer)
+        if not ok:
+            after = rating_limiter.record_failure(client_ip, brew.public_token)
+            if after.locked_seconds > 0:
+                mins = max(1, (after.locked_seconds + 59) // 60)
+                raise TooManyRequestsException(
+                    detail=f"Zu viele Fehlversuche – Bewertungen für ca. {mins} Minute(n) gesperrt.",
+                    extra={
+                        "attempts_remaining": 0,
+                        "locked_seconds": after.locked_seconds,
+                    },
+                )
+            if reason == "qr_only":
+                raise PermissionDeniedException(
+                    detail="Bewertungen sind für diesen Sud nur per QR-Code-Scan direkt von der Flasche möglich.",
+                    extra={"attempts_remaining": after.attempts_remaining, "locked_seconds": 0},
+                )
+            raise PermissionDeniedException(
+                detail=f"Etiketten-Prüfung nicht korrekt. Noch {after.attempts_remaining} Versuch(e) übrig.",
+                extra={"attempts_remaining": after.attempts_remaining, "locked_seconds": 0},
+            )
+
+        rating_limiter.record_success(client_ip, brew.public_token)
 
         # Store uniformly in an automatic tasting session for this brew
         session_title = f"Steckbrief-Bewertungen · Sud #{brew.brew_number} {brew.name}"

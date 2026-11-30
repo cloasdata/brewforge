@@ -463,15 +463,77 @@ async def test_calendar_crm_orders_tastings_and_openbrewerydb(client: AsyncTestC
     )
     assert guest_vote.status_code == 201
 
-    # Public profile rating saves directly & updates rating_count
+    # Public profile rating requires bottle-in-hand verification (label code or QR key)
+    from brewforge.services.rating_guard import rating_limiter
+
+    rating_limiter.reset()
+    brew_detail = (await client.get(f"/api/brews/{brews[0]['id']}")).json()
+    lot_code = brew_detail["bottle_lot_code"]
+    qr_key = brew_detail["rating_qr_key"]
+    assert lot_code and qr_key
+
+    # Without code/QR -> 403 Forbidden
+    rejected = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/rate",
+        json={"taster_name": "Random Bot", "overall_score": 1},
+    )
+    assert rejected.status_code == 403
+
+    # With bottle label lot code -> 201 Created
     rate_res = await client.post(
         f"/api/public/brews/{brews[0]['public_token']}/rate",
-        json={"taster_name": "Gast Tom", "overall_score": 10, "notes": "Großartiges Bier!"},
+        json={
+            "taster_name": "Gast Tom",
+            "overall_score": 10,
+            "notes": "Großartiges Bier!",
+            "challenge_answer": lot_code.lower(),
+        },
     )
     assert rate_res.status_code == 201
     pub_brew = (await client.get(f"/api/public/brews/{brews[0]['public_token']}")).json()
     assert pub_brew["rating_count"] >= 2
     assert pub_brew["avg_overall_score"] is not None
+    assert pub_brew["rating_unlocked_by_qr"] is False
+
+    # With bottle QR scan key -> unlocked & 201 Created without manual code
+    pub_brew_qr = (
+        await client.get(f"/api/public/brews/{brews[0]['public_token']}?qr={qr_key}")
+    ).json()
+    assert pub_brew_qr["rating_unlocked_by_qr"] is True
+    qr_rate = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/rate",
+        json={"taster_name": "QR-Scannner", "overall_score": 9, "qr_key": qr_key},
+    )
+    assert qr_rate.status_code == 201
+
+    # Dynamic MHD (best_before) challenge + attempt lockout after 5 failures -> 429
+    await client.patch(
+        f"/api/brews/{brews[1]['id']}",
+        json={
+            "rating_challenge_type": "best_before",
+            "best_before_date": "2027-08-15",
+        },
+    )
+    pub_mhd = (await client.get(f"/api/public/brews/{brews[1]['public_token']}")).json()
+    assert pub_mhd["rating_challenge_type"] == "best_before"
+    mhd_ok = await client.post(
+        f"/api/public/brews/{brews[1]['public_token']}/rate",
+        json={"taster_name": "MHD-Koster", "overall_score": 8, "challenge_answer": "15.08.2027"},
+    )
+    assert mhd_ok.status_code == 201
+
+    for _ in range(4):
+        bad = await client.post(
+            f"/api/public/brews/{brews[1]['public_token']}/rate",
+            json={"taster_name": "Guesser", "overall_score": 5, "challenge_answer": "WRONG"},
+        )
+        assert bad.status_code == 403
+    locked = await client.post(
+        f"/api/public/brews/{brews[1]['public_token']}/rate",
+        json={"taster_name": "Guesser", "overall_score": 5, "challenge_answer": "WRONG"},
+    )
+    assert locked.status_code == 429
+    rating_limiter.reset()
 
     # 4. Generate Open Brewery DB submission payload
     await client.patch(

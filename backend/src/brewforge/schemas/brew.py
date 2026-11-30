@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,6 +27,8 @@ from brewforge.schemas.recipe import (
 BrewStatus = Literal["geplant", "brautag", "gaerung", "abgefuellt", "verbraucht"]
 ReadingType = Literal["plato", "brix", "sg"]
 PrimingAgent = Literal["haushaltszucker", "traubenzucker", "speise", "zwangskarbonisierung"]
+RatingVerificationMode = Literal["label_or_qr", "qr_only", "open"]
+RatingChallengeType = Literal["lot", "best_before", "bottled_date", "custom"]
 
 
 class FermentationEntryCreate(BaseModel):
@@ -69,6 +71,12 @@ class BrewUpdate(BaseModel):
     style: str | None = None
     label_image_url: str | None = None
     is_public_profile: bool | None = None
+    rating_verification_mode: RatingVerificationMode | None = None
+    rating_challenge_type: RatingChallengeType | None = None
+    bottle_lot_code: str | None = Field(default=None, max_length=32)
+    best_before_date: date | None = None
+    rating_challenge_prompt: str | None = Field(default=None, max_length=240)
+    rating_challenge_answer: str | None = Field(default=None, max_length=120)
     status: BrewStatus | None = None
     recipe_id: int | None = None
     equipment_id: int | None = None
@@ -164,6 +172,13 @@ class BrewDetailRead(BaseModel):
     brew_number: int
     public_token: str
     is_public_profile: bool
+    rating_qr_key: str
+    rating_verification_mode: RatingVerificationMode
+    rating_challenge_type: RatingChallengeType
+    bottle_lot_code: str
+    best_before_date: date | None = None
+    rating_challenge_prompt: str
+    rating_challenge_answer: str
     recipe_id: int | None
     recipe_name: str | None = None
     name: str
@@ -246,6 +261,7 @@ class PublicBeerProfileRead(BaseModel):
     brewery_logo_url: str
     brewed_at: datetime | None
     bottled_at: datetime | None
+    best_before_date: date | None = None
     og_plato: float
     abv_pct: float
     kcal_per_100ml: float
@@ -260,6 +276,14 @@ class PublicBeerProfileRead(BaseModel):
     serving_temp_label: str
     rating_count: int = 0
     avg_overall_score: float | None = None
+    # Bottle-in-hand verification status (never exposes expected answer or QR key!)
+    rating_verification_mode: RatingVerificationMode = "label_or_qr"
+    rating_challenge_type: RatingChallengeType = "lot"
+    rating_challenge_prompt_de: str = ""
+    rating_challenge_prompt_en: str = ""
+    rating_unlocked_by_qr: bool = False
+    rating_attempts_remaining: int = 5
+    rating_locked_seconds: int = 0
 
 
 class DashboardStatsRead(BaseModel):

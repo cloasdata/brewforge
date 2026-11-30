@@ -29,6 +29,7 @@ from brewforge.models import (
 )
 from brewforge.schemas.brew import BrewCreate, BrewDetailRead, BrewSummaryRead, BrewUpdate
 from brewforge.services.calculation_service import compute_calculations
+from brewforge.services.rating_guard import generate_lot_code
 
 
 async def reload_brew(session: AsyncSession, brew_id: int) -> Brew:
@@ -114,8 +115,10 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
             )
         ).scalar_one_or_none()
 
+    brew_num = await next_brew_number(session)
     brew = Brew(
-        brew_number=await next_brew_number(session),
+        brew_number=brew_num,
+        bottle_lot_code=generate_lot_code(brew_num),
         recipe_id=payload.recipe_id,
         name=payload.name,
         style=payload.style,

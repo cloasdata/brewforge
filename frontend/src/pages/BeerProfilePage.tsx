@@ -67,6 +67,7 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
   const updateBrew = useUpdateBrew(mode === "brew" ? numId : 0);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [includeQrUnlock, setIncludeQrUnlock] = useState(false);
 
   const entity: BrewDetail | RecipeDetail | undefined =
     mode === "brew" ? brewQuery.data : recipeQuery.data;
@@ -133,11 +134,16 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
     );
 
   const publicBaseUrl = status?.public_base_url?.replace(/\/$/, "") || window.location.origin;
-  const publicProfileUrl = brew?.public_token ? `${publicBaseUrl}/p/${brew.public_token}` : "";
+  const plainPublicUrl = brew?.public_token ? `${publicBaseUrl}/p/${brew.public_token}` : "";
+  const qrPublicUrl =
+    brew?.public_token && brew.rating_qr_key
+      ? `${plainPublicUrl}?qr=${encodeURIComponent(brew.rating_qr_key)}`
+      : plainPublicUrl;
+  const shareUrl = includeQrUnlock ? qrPublicUrl : plainPublicUrl;
 
   const handleCopyPublicUrl = async () => {
-    if (!publicProfileUrl) return;
-    await navigator.clipboard?.writeText(publicProfileUrl);
+    if (!shareUrl) return;
+    await navigator.clipboard?.writeText(shareUrl);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
   };
@@ -396,12 +402,21 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
             </div>
             {brew?.is_public_profile && brew.public_token && (
               <div className="flex items-center gap-2.5 rounded-xl border border-stone-200 bg-white p-2">
-                <QRCodeSVG value={publicProfileUrl} size={54} level="M" />
+                <QRCodeSVG value={qrPublicUrl} size={54} level="M" />
                 <div className="text-[10px] leading-tight text-stone-500">
                   <div className="font-bold text-stone-700">
                     {tr("Digitaler Steckbrief", "Digital Profile")}
                   </div>
-                  <div>{tr("Scannen zum Teilen", "Scan to share")}</div>
+                  {brew.bottle_lot_code && (
+                    <div className="font-mono font-semibold text-stone-700">
+                      Lot: {brew.bottle_lot_code}
+                    </div>
+                  )}
+                  {brew.best_before_date && (
+                    <div>
+                      {tr("MHD", "BB")}: {formatDate(brew.best_before_date)}
+                    </div>
+                  )}
                   <a
                     href={`/p/${brew.public_token}`}
                     target="_blank"
@@ -427,17 +442,43 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
           <div className="space-y-4">
             <p className="text-xs text-stone-500 dark:text-stone-400">
               {tr(
-                "Teile diesen Link oder QR-Code direkt mit Freunden oder auf Flaschenetiketten. Der öffentliche Steckbrief funktioniert ohne Login, zeigt Genuss-Kennzahlen & Gäste-Bewertung und verrät niemals Rezeptmengen.",
-                "Share this link or QR code directly with friends or on bottle labels. The public profile works without login, shows tasting stats & guest ratings, and never exposes recipe secrets."
+                "Der QR-Code fürs Flaschenetikett schaltet Bewertungen direkt beim Scannen frei. Der normale Link ohne QR-Parameter verlangt die Flaschen-Prüfung (Lot-Code / MHD).",
+                "The bottle-label QR code unlocks ratings directly when scanned. The plain web link without the QR key requires the bottle-label challenge (Lot / Best Before)."
               )}
             </p>
 
             <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200 dark:border-stone-700 bg-white p-5">
-              <QRCodeSVG value={publicProfileUrl} size={190} level="M" />
-              <div className="mt-3 text-[11px] font-mono text-stone-600 break-all text-center select-all">
-                {publicProfileUrl}
+              <QRCodeSVG value={qrPublicUrl} size={190} level="M" />
+              {brew.bottle_lot_code && (
+                <div className="mt-2 rounded-full bg-stone-100 px-3 py-0.5 text-[11px] font-mono font-bold text-stone-700">
+                  Lot: {brew.bottle_lot_code}
+                </div>
+              )}
+              <div className="mt-2 text-[11px] font-mono text-stone-600 break-all text-center select-all">
+                {shareUrl}
               </div>
             </div>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeQrUnlock}
+                onChange={(e) => setIncludeQrUnlock(e.target.checked)}
+                className="mt-0.5 accent-amber-600"
+              />
+              <span>
+                <strong className="block text-stone-900 dark:text-stone-100">
+                  {tr(
+                    "Link mit direkter Bewertungs-Freigabe (wie QR-Scan)",
+                    "Share link with direct rating unlock (same as QR scan)"
+                  )}
+                </strong>
+                {tr(
+                  "Ausgelassen ideal für öffentliche Links; aktiviert für direkte Bewertungs-Links an Freunde.",
+                  "Leave unchecked for public links; check to send a direct rating link to friends."
+                )}
+              </span>
+            </label>
 
             <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
               <input
@@ -471,7 +512,7 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
               </Button>
               {brew.is_public_profile && (
                 <a
-                  href={`/p/${brew.public_token}`}
+                  href={shareUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bf-primary)] px-3 py-1.5 text-xs font-medium text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)]"

@@ -55,13 +55,11 @@ export function BrewReportPage() {
         {/* Header */}
         <header className="flex items-start justify-between border-b-2 border-stone-900 pb-4">
           <div className="flex items-center gap-3.5">
-            {(brew.label_image_url || brewery?.logo_data_url) && (
-              <img
-                src={brew.label_image_url || brewery?.logo_data_url}
-                alt={brew.name}
-                className="h-14 w-14 rounded-xl object-contain border border-stone-200 p-1"
-              />
-            )}
+            <img
+              src={brew.label_image_url || brewery?.logo_data_url || "/brewforge-logo.jpg"}
+              alt={brew.name}
+              className="h-14 w-14 rounded-xl object-contain border border-stone-200 p-1"
+            />
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-amber-700">
                 {brewery?.name || "BrewForge"} · {tr("Sudbericht", "Brew Sheet")} #{brew.brew_number}
@@ -88,7 +86,7 @@ export function BrewReportPage() {
             {brew.is_public_profile && brew.public_token && (
               <div className="rounded-lg border border-stone-200 bg-white p-1">
                 <QRCodeSVG
-                  value={`${status?.public_base_url?.replace(/\/$/, "") || window.location.origin}/p/${brew.public_token}`}
+                  value={`${status?.public_base_url?.replace(/\/$/, "") || window.location.origin}/p/${brew.public_token}${brew.rating_qr_key ? `?qr=${encodeURIComponent(brew.rating_qr_key)}` : ""}`}
                   size={52}
                   level="M"
                 />

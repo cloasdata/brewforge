@@ -479,8 +479,12 @@ async def create_brew_from_recipe(
     target_vol = req.target_volume_l if req.target_volume_l is not None else recipe.target_volume_l
     scale = target_vol / max(0.1, recipe.target_volume_l)
 
+    from brewforge.services.rating_guard import generate_lot_code
+
+    next_num = max_num + 1
     brew = Brew(
-        brew_number=max_num + 1,
+        brew_number=next_num,
+        bottle_lot_code=generate_lot_code(next_num),
         recipe_id=recipe.id,
         name=req.name or recipe.name,
         style=recipe.style,

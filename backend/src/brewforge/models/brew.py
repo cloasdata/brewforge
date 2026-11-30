@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from brewforge.db.base import Base, TimestampMixin, utc_now
@@ -28,6 +28,24 @@ class Brew(TimestampMixin, Base):
         default=lambda: secrets.token_urlsafe(12),
     )
     is_public_profile: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Bottle-in-hand rating protection: QR scan key + dynamic label challenge (Lot / MHD / custom)
+    rating_qr_key: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=lambda: secrets.token_urlsafe(8),
+    )
+    # Modes: label_or_qr | qr_only | open
+    rating_verification_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="label_or_qr"
+    )
+    # Dynamic challenge types: lot | best_before | bottled_date | custom
+    rating_challenge_type: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="lot"
+    )
+    bottle_lot_code: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    best_before_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rating_challenge_prompt: Mapped[str] = mapped_column(String(240), nullable=False, default="")
+    rating_challenge_answer: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     recipe_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("recipes.id", ondelete="SET NULL"), nullable=True, index=True
     )

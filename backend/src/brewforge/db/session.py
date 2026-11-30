@@ -91,8 +91,14 @@ class DatabaseManager:
 
 def _ensure_incremental_columns(sync_conn: Connection) -> None:
     """Safely add newly introduced columns on existing SQLite/PostgreSQL/MySQL databases."""
+    import secrets
+
+    from brewforge.services.rating_guard import generate_lot_code
+
     inspector = inspect(sync_conn)
-    if "app_settings" in inspector.get_table_names():
+    tables = set(inspector.get_table_names())
+
+    if "app_settings" in tables:
         existing = {col["name"] for col in inspector.get_columns("app_settings")}
         additions = [
             ("landing_show_brewery", "BOOLEAN NOT NULL DEFAULT TRUE"),
@@ -102,6 +108,39 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
         for col_name, col_ddl in additions:
             if col_name not in existing:
                 sync_conn.execute(text(f"ALTER TABLE app_settings ADD COLUMN {col_name} {col_ddl}"))
+
+    if "brews" in tables:
+        existing = {col["name"] for col in inspector.get_columns("brews")}
+        brew_additions = [
+            ("rating_qr_key", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("rating_verification_mode", "VARCHAR(24) NOT NULL DEFAULT 'label_or_qr'"),
+            ("rating_challenge_type", "VARCHAR(24) NOT NULL DEFAULT 'lot'"),
+            ("bottle_lot_code", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("best_before_date", "DATE"),
+            ("rating_challenge_prompt", "VARCHAR(240) NOT NULL DEFAULT ''"),
+            ("rating_challenge_answer", "VARCHAR(120) NOT NULL DEFAULT ''"),
+        ]
+        for col_name, col_ddl in brew_additions:
+            if col_name not in existing:
+                sync_conn.execute(text(f"ALTER TABLE brews ADD COLUMN {col_name} {col_ddl}"))
+
+        # Backfill empty QR keys & Lot codes for pre-existing brews
+        rows = sync_conn.execute(
+            text("SELECT id, brew_number, rating_qr_key, bottle_lot_code FROM brews")
+        ).fetchall()
+        for row in rows:
+            brew_id, brew_num, qr_key, lot_code = row[0], row[1], row[2], row[3]
+            if not (qr_key or "").strip() or not (lot_code or "").strip():
+                sync_conn.execute(
+                    text(
+                        "UPDATE brews SET rating_qr_key = :qr, bottle_lot_code = :lot WHERE id = :id"
+                    ),
+                    {
+                        "qr": (qr_key or "").strip() or secrets.token_urlsafe(8),
+                        "lot": (lot_code or "").strip() or generate_lot_code(int(brew_num or brew_id)),
+                        "id": brew_id,
+                    },
+                )
 
 
 db_manager = DatabaseManager()

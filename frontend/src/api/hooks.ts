@@ -50,7 +50,11 @@ export const useUpdateBrewery = () => {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: (updated) => qc.setQueryData(["brewery"], updated),
+    onSuccess: (updated) => {
+      qc.setQueryData(["brewery"], updated);
+      qc.invalidateQueries({ queryKey: ["public-landing"] });
+      qc.invalidateQueries({ queryKey: ["public-beer-profile"] });
+    },
   });
 };
 
@@ -464,16 +468,19 @@ export const usePublicLanding = () =>
       apiRequest<PublicLanding>("/api/public/landing", {
         skipAuth: true,
       }),
-    staleTime: 30_000,
+    staleTime: 0,
   });
 
-export const usePublicBeerProfile = (token: string | undefined) =>
+export const usePublicBeerProfile = (token: string | undefined, qrKey?: string) =>
   useQuery({
-    queryKey: ["public-beer-profile", token],
-    queryFn: () =>
-      apiRequest<PublicBeerProfile>(`/api/public/brews/${encodeURIComponent(token ?? "")}`, {
-        skipAuth: true,
-      }),
+    queryKey: ["public-beer-profile", token, qrKey ?? ""],
+    queryFn: () => {
+      const qs = qrKey ? `?qr=${encodeURIComponent(qrKey)}` : "";
+      return apiRequest<PublicBeerProfile>(
+        `/api/public/brews/${encodeURIComponent(token ?? "")}${qs}`,
+        { skipAuth: true }
+      );
+    },
     enabled: Boolean(token),
     retry: false,
   });
@@ -490,6 +497,8 @@ export const useRatePublicBeer = (token: string | undefined) => {
       overall_score: number;
       aroma_notes: string;
       notes: string;
+      qr_key?: string;
+      challenge_answer?: string;
     }) =>
       apiRequest<{
         status: string;
@@ -502,6 +511,9 @@ export const useRatePublicBeer = (token: string | undefined) => {
         skipAuth: true,
       }),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["public-beer-profile", token] });
+    },
+    onError: () => {
       qc.invalidateQueries({ queryKey: ["public-beer-profile", token] });
     },
   });

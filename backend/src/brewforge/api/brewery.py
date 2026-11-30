@@ -114,7 +114,9 @@ class BreweryController(Controller):
 
     @get("/")
     async def get_profile(self, session: AsyncSession) -> BreweryProfileRead:
-        profile = (await session.execute(select(BreweryProfile).limit(1))).scalar_one_or_none()
+        profile = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
         if profile is None:
             profile = BreweryProfile()
             session.add(profile)
@@ -126,7 +128,9 @@ class BreweryController(Controller):
     async def update_profile(
         self, session: AsyncSession, data: BreweryProfileUpdate
     ) -> BreweryProfileRead:
-        profile = (await session.execute(select(BreweryProfile).limit(1))).scalar_one_or_none()
+        profile = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
         if profile is None:
             profile = BreweryProfile()
             session.add(profile)
@@ -142,7 +146,9 @@ class BreweryController(Controller):
         session: AsyncSession,
         check_remote: bool = False,
     ) -> OpenBreweryDbSubmissionRead:
-        profile = (await session.execute(select(BreweryProfile).limit(1))).scalar_one_or_none()
+        profile = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
         if profile is None:
             profile = BreweryProfile()
             session.add(profile)

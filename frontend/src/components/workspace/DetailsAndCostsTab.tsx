@@ -7,16 +7,22 @@ import {
   Flame,
   Image as ImageIcon,
   QrCode,
+  ShieldCheck,
   Trash2,
   Upload,
   Zap,
 } from "lucide-react";
-import type { BrewableEntity, BrewDetail } from "../../api/types";
+import type {
+  BrewableEntity,
+  BrewDetail,
+  RatingChallengeType,
+  RatingVerificationMode,
+} from "../../api/types";
 import { useAuth } from "../../context/AuthContext";
 import { useI18n } from "../../context/I18nContext";
 import { formatNum } from "../../utils/brewing";
 import { fileToResizedDataUrl } from "../../utils/image";
-import { Button, Card, CardHeader, Field, Input } from "../ui/primitives";
+import { Button, Card, CardHeader, Field, Input, Select } from "../ui/primitives";
 
 interface Props<T extends BrewableEntity> {
   draft: T;
@@ -34,6 +40,7 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
   const { dict, tr } = useI18n();
   const { status } = useAuth();
   const [copied, setCopied] = useState(false);
+  const [includeQrUnlockInLink, setIncludeQrUnlockInLink] = useState(false);
 
   const calc = draft.calculations;
   const energy = calc.energy;
@@ -42,7 +49,12 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
   const baseUrl =
     status?.public_base_url?.replace(/\/$/, "") ||
     (typeof window !== "undefined" ? window.location.origin : "");
-  const publicUrl = brew ? `${baseUrl}/p/${brew.public_token}` : "";
+  const plainPublicUrl = brew ? `${baseUrl}/p/${brew.public_token}` : "";
+  const qrPublicUrl =
+    brew && brew.rating_qr_key
+      ? `${plainPublicUrl}?qr=${encodeURIComponent(brew.rating_qr_key)}`
+      : plainPublicUrl;
+  const shareLinkUrl = includeQrUnlockInLink ? qrPublicUrl : plainPublicUrl;
 
   const handleLabelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -52,8 +64,8 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
   };
 
   const handleCopyLink = async () => {
-    if (!publicUrl) return;
-    await navigator.clipboard.writeText(publicUrl);
+    if (!shareLinkUrl) return;
+    await navigator.clipboard.writeText(shareLinkUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -283,57 +295,201 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
                 </label>
               }
             />
-            <div className="p-5 flex flex-col sm:flex-row items-center gap-5">
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white p-3 shrink-0 shadow-xs">
-                {brew.is_public_profile ? (
-                  <QRCodeSVG value={publicUrl} size={136} level="M" includeMargin={false} />
-                ) : (
-                  <div className="h-[136px] w-[136px] flex flex-col items-center justify-center text-stone-400 text-xs text-center">
-                    <QrCode className="h-8 w-8 mb-1 opacity-40" />
-                    {tr("Deaktiviert", "Disabled")}
+            <div className="p-5 space-y-5">
+              <div className="flex flex-col sm:flex-row items-center gap-5">
+                <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white p-3 shrink-0 shadow-xs">
+                  {brew.is_public_profile ? (
+                    <QRCodeSVG value={qrPublicUrl} size={136} level="M" includeMargin={false} />
+                  ) : (
+                    <div className="h-[136px] w-[136px] flex flex-col items-center justify-center text-stone-400 text-xs text-center">
+                      <QrCode className="h-8 w-8 mb-1 opacity-40" />
+                      {tr("Deaktiviert", "Disabled")}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3 min-w-0 flex-1">
+                  <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                    {tr(
+                      "Der Flaschen-QR-Code schaltet Bewertungen direkt beim Scannen frei. Über den normalen Link ohne QR-Parameter greift dagegen automatisch deine Flaschen-Prüfung (Etiketten-Code / MHD).",
+                      "Scanning the bottle QR code automatically unlocks ratings. Regular web links without the QR key require your configured bottle label challenge (Lot / Best Before)."
+                    )}
+                  </p>
+                  <div className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono text-stone-600 dark:text-stone-300 truncate">
+                    {shareLinkUrl}
                   </div>
-                )}
+                  <label className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeQrUnlockInLink}
+                      onChange={(e) => setIncludeQrUnlockInLink(e.target.checked)}
+                      className="accent-amber-600"
+                    />
+                    {tr(
+                      "Link mit direkter Bewertungs-Freigabe (wie QR-Scan)",
+                      "Include direct rating unlock in link (same as QR scan)"
+                    )}
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!brew.is_public_profile}
+                      onClick={handleCopyLink}
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />{" "}
+                          {tr("Link kopiert", "Link copied")}
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" /> {tr("Link kopieren", "Copy link")}
+                        </>
+                      )}
+                    </Button>
+                    {brew.is_public_profile && (
+                      <a
+                        href={shareLinkUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
+                      >
+                        {tr("Vorschau öffnen", "Open preview")}{" "}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-3 min-w-0 flex-1">
-                <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-                  {tr(
-                    "Jeder Sud hat einen eindeutigen QR-Code. Wer ihn scannt, sieht sofort Alkoholgehalt, Farbe, Bittere, Aromaprofil, Trinktemperatur und deine Verkostungsnotizen – aber niemals deine Schüttung oder Hopfenmengen.",
-                    "Each brew has a unique QR code. Scanning it immediately shows ABV, color, bitterness, aroma profile, serving temperature, and your tasting notes – without ever revealing your grain bill or hop amounts."
-                  )}
-                </p>
-                <div className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono text-stone-600 dark:text-stone-300 truncate">
-                  {publicUrl}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!brew.is_public_profile}
-                    onClick={handleCopyLink}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" /> {tr("Link kopiert", "Link copied")}
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" /> {tr("Link kopieren", "Copy link")}
-                      </>
+              {/* Bottle-in-hand Rating Verification Config */}
+              {!readOnly && (
+                <div className="border-t border-stone-100 dark:border-stone-800 pt-4 space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800 dark:text-stone-200">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    {tr(
+                      "Bewertungsschutz (Flasche in der Hand · max. 5 Fehlversuche)",
+                      "Rating Protection (Bottle-in-Hand · max. 5 failed attempts)"
                     )}
-                  </Button>
-                  {brew.is_public_profile && (
-                    <a
-                      href={publicUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label={tr("Prüfmodus", "Verification Mode")}>
+                      <Select
+                        value={brew.rating_verification_mode}
+                        onChange={(e) =>
+                          onChange({
+                            rating_verification_mode: e.target.value as RatingVerificationMode,
+                          } as unknown as Partial<T>)
+                        }
+                      >
+                        <option value="label_or_qr">
+                          {tr("Etiketten-Prüfung oder QR-Scan", "Label check or QR scan")}
+                        </option>
+                        <option value="qr_only">
+                          {tr("Nur per Flaschen-QR-Scan", "Bottle QR scan only")}
+                        </option>
+                        <option value="open">
+                          {tr("Offen (ohne Prüfung)", "Open (no verification)")}
+                        </option>
+                      </Select>
+                    </Field>
+
+                    {brew.rating_verification_mode === "label_or_qr" && (
+                      <Field label={tr("Dynamische Etiketten-Abfrage", "Dynamic Label Challenge")}>
+                        <Select
+                          value={brew.rating_challenge_type}
+                          onChange={(e) =>
+                            onChange({
+                              rating_challenge_type: e.target.value as RatingChallengeType,
+                            } as unknown as Partial<T>)
+                          }
+                        >
+                          <option value="lot">
+                            {tr("Lot- / Flaschen-Code", "Lot / Bottle Code")}
+                          </option>
+                          <option value="best_before">
+                            {tr("Mindesthaltbarkeitsdatum (MHD)", "Best Before Date")}
+                          </option>
+                          <option value="bottled_date">
+                            {tr("Abfülldatum", "Bottling Date")}
+                          </option>
+                          <option value="custom">
+                            {tr("Eigene Etiketten-Frage & Antwort", "Custom Label Question & Answer")}
+                          </option>
+                        </Select>
+                      </Field>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field
+                      label={tr("Lot- / Etiketten-Code", "Lot / Label Code")}
+                      hint={tr(
+                        "Wird auf dem Druck-Steckbrief neben dem QR-Code angezeigt",
+                        "Printed next to the QR code on the Beer Profile"
+                      )}
                     >
-                      {tr("Vorschau öffnen", "Open preview")} <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  )}
+                      <Input
+                        value={brew.bottle_lot_code}
+                        placeholder={`BF-0${brew.brew_number}-XXXX`}
+                        onChange={(e) =>
+                          onChange({ bottle_lot_code: e.target.value } as unknown as Partial<T>)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={tr("Mindesthaltbarkeitsdatum (MHD)", "Best Before Date")}
+                      hint={tr(
+                        "Optional – kann dynamisch als Etiketten-Prüfung genutzt werden",
+                        "Optional — can be used dynamically as the label challenge"
+                      )}
+                    >
+                      <Input
+                        type="date"
+                        value={brew.best_before_date ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            best_before_date: e.target.value || null,
+                          } as unknown as Partial<T>)
+                        }
+                      />
+                    </Field>
+                  </div>
+
+                  {brew.rating_verification_mode === "label_or_qr" &&
+                    brew.rating_challenge_type === "custom" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Field label={tr("Eigene Frage an den Trinker", "Custom Prompt for Drinker")}>
+                          <Input
+                            placeholder={tr(
+                              "z. B. Welches Wort steht unten links auf dem Etikett?",
+                              "e.g. Which word is printed bottom-left on the label?"
+                            )}
+                            value={brew.rating_challenge_prompt}
+                            onChange={(e) =>
+                              onChange({
+                                rating_challenge_prompt: e.target.value,
+                              } as unknown as Partial<T>)
+                            }
+                          />
+                        </Field>
+                        <Field label={tr("Erwartete Antwort (geheim)", "Expected Answer (secret)")}>
+                          <Input
+                            placeholder={tr("z. B. Hopfenherz", "e.g. HopHeart")}
+                            value={brew.rating_challenge_answer}
+                            onChange={(e) =>
+                              onChange({
+                                rating_challenge_answer: e.target.value,
+                              } as unknown as Partial<T>)
+                            }
+                          />
+                        </Field>
+                      </div>
+                    )}
                 </div>
-              </div>
+              )}
             </div>
           </Card>
         )}

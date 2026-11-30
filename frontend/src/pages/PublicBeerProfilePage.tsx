@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   Beer,
   CheckCircle2,
   Flame,
   Languages,
+  Lock,
   MessageSquareHeart,
   Printer,
+  QrCode,
   Send,
+  ShieldCheck,
   Sparkles,
   Star,
   Thermometer,
 } from "lucide-react";
+import { ApiError } from "../api/client";
 import { usePublicBeerProfile, useRatePublicBeer } from "../api/hooks";
 import { useI18n } from "../context/I18nContext";
 import { ebcToHex, formatDate, formatNum } from "../utils/brewing";
@@ -41,12 +45,15 @@ function carbonationLabel(
 
 export function PublicBeerProfilePage() {
   const { token } = useParams();
+  const [searchParams] = useSearchParams();
+  const qrKey = searchParams.get("qr") ?? "";
   const { lang, toggleLang, dict, tr } = useI18n();
-  const { data: profile, isLoading, isError } = usePublicBeerProfile(token);
+  const { data: profile, isLoading, isError } = usePublicBeerProfile(token, qrKey);
   const rateMut = useRatePublicBeer(token);
 
-  const [ratingOpen, setRatingOpen] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(Boolean(qrKey));
   const [tasterName, setTasterName] = useState("");
+  const [challengeAnswer, setChallengeAnswer] = useState("");
   const [appearance, setAppearance] = useState(4);
   const [aroma, setAroma] = useState(4);
   const [taste, setTaste] = useState(4);
@@ -54,21 +61,38 @@ export function PublicBeerProfilePage() {
   const [overall, setOverall] = useState(8);
   const [aromaNotes, setAromaNotes] = useState("");
   const [notes, setNotes] = useState("");
+  const [ratingError, setRatingError] = useState<string | null>(null);
   const [ratingSuccess, setRatingSuccess] = useState<string | null>(null);
 
   const handleRateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await rateMut.mutateAsync({
-      taster_name: tasterName.trim() || tr("Gast", "Guest"),
-      appearance_score: appearance,
-      aroma_score: aroma,
-      taste_score: taste,
-      mouthfeel_score: mouthfeel,
-      overall_score: overall,
-      aroma_notes: aromaNotes,
-      notes,
-    });
-    setRatingSuccess(res.message);
+    setRatingError(null);
+    try {
+      const res = await rateMut.mutateAsync({
+        taster_name: tasterName.trim() || tr("Gast", "Guest"),
+        appearance_score: appearance,
+        aroma_score: aroma,
+        taste_score: taste,
+        mouthfeel_score: mouthfeel,
+        overall_score: overall,
+        aroma_notes: aromaNotes,
+        notes,
+        qr_key: qrKey,
+        challenge_answer: challengeAnswer.trim(),
+      });
+      setRatingSuccess(res.message);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setRatingError(err.detail);
+      } else {
+        setRatingError(
+          tr(
+            "Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.",
+            "Could not save rating. Please try again."
+          )
+        );
+      }
+    }
   };
 
   if (isLoading) {
@@ -172,6 +196,11 @@ export function PublicBeerProfilePage() {
                 {profile.bottled_at && (
                   <div>
                     {tr("Abgefüllt:", "Bottled:")} {formatDate(profile.bottled_at)}
+                  </div>
+                )}
+                {profile.best_before_date && (
+                  <div>
+                    {tr("MHD:", "Best before:")} {formatDate(profile.best_before_date)}
                   </div>
                 )}
               </div>
@@ -333,89 +362,180 @@ export function PublicBeerProfilePage() {
           </div>
         </article>
 
-        {/* Guest Rating directly via the Beer Profile */}
-        <section className="overflow-hidden rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-sm print:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--bf-banner-bg)] px-6 py-4 text-[var(--bf-banner-fg)]">
-            <div className="flex items-center gap-2.5">
-              <MessageSquareHeart className="h-5 w-5 text-[var(--bf-banner-accent)] shrink-0" />
-              <div>
-                <h2 className="text-sm font-bold">
-                  {tr("Wie schmeckt dir dieses Bier?", "How do you like this beer?")}
-                </h2>
-                <p className="text-xs opacity-80">
-                  {tr(
-                    "Gib dem Brauer direkt Feedback – ohne Anmeldung.",
-                    "Give the brewer direct feedback – no login required."
-                  )}
-                </p>
-              </div>
-            </div>
-            {!ratingOpen && !ratingSuccess && (
-              <button
-                type="button"
-                onClick={() => setRatingOpen(true)}
-                className="rounded-xl bg-[var(--bf-primary)] px-4 py-2 text-xs font-bold text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)] border border-white/15 transition-colors cursor-pointer"
-              >
-                {tr("Jetzt bewerten", "Rate now")}
-              </button>
-            )}
-          </div>
+        {/* Guest Rating directly via the Beer Profile (Bottle-in-Hand Protected) */}
+        {(() => {
+          const isQrUnlocked = profile.rating_unlocked_by_qr;
+          const isOpenMode = profile.rating_verification_mode === "open";
+          const isQrOnly = profile.rating_verification_mode === "qr_only";
+          const needsChallenge = !isOpenMode && !isQrUnlocked && !isQrOnly;
+          const isLockedOut = profile.rating_locked_seconds > 0;
+          const challengePrompt =
+            lang === "en"
+              ? profile.rating_challenge_prompt_en
+              : profile.rating_challenge_prompt_de;
 
-          {ratingSuccess ? (
-            <div className="p-6 text-center space-y-2">
-              <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
-              <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                {ratingSuccess}
-              </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                {tr(
-                  `Deine Bewertung wurde im Verkostungsprotokoll von ${profile.brewery_name} gespeichert.`,
-                  `Your rating has been saved to ${profile.brewery_name}'s tasting log.`
-                )}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setRatingSuccess(null);
-                  setRatingOpen(true);
-                  setAromaNotes("");
-                  setNotes("");
-                }}
-                className="mt-2 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
-              >
-                {tr("Weitere Bewertung abgeben", "Submit another rating")}
-              </button>
-            </div>
-          ) : ratingOpen ? (
-            <form onSubmit={handleRateSubmit} className="p-6 space-y-4">
-              <Field label={tr("Dein Name (optional)", "Your Name (optional)")}>
-                <Input
-                  placeholder={tr("z. B. Thomas oder Gast", "e.g. Thomas or Guest")}
-                  value={tasterName}
-                  onChange={(e) => setTasterName(e.target.value)}
-                />
-              </Field>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {[
-                  { label: tr("Optik & Schaum", "Appearance & Foam"), val: appearance, set: setAppearance },
-                  { label: tr("Geruch & Aroma", "Aroma & Nose"), val: aroma, set: setAroma },
-                  { label: tr("Geschmack", "Flavor"), val: taste, set: setTaste },
-                  { label: tr("Mundgefühl", "Mouthfeel"), val: mouthfeel, set: setMouthfeel },
-                ].map((item) => (
-                  <div key={item.label} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold text-stone-700 dark:text-stone-300">
-                      <span>{item.label}</span>
-                      <span className="tabular-nums text-[#c86b2d]">{item.val}/5</span>
+          return (
+            <section className="overflow-hidden rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-sm print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--bf-banner-bg)] px-6 py-4 text-[var(--bf-banner-fg)]">
+                <div className="flex items-center gap-2.5">
+                  <MessageSquareHeart className="h-5 w-5 text-[var(--bf-banner-accent)] shrink-0" />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold">
+                        {tr("Wie schmeckt dir dieses Bier?", "How do you like this beer?")}
+                      </h2>
+                      {isQrUnlocked && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                          <ShieldCheck className="h-3 w-3" />{" "}
+                          {tr("Per Flaschen-QR verifiziert", "Verified via Bottle QR")}
+                        </span>
+                      )}
                     </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
+                    <p className="text-xs opacity-80">
+                      {isQrUnlocked || isOpenMode
+                        ? tr(
+                            "Gib dem Brauer direkt Feedback – ohne Anmeldung.",
+                            "Give the brewer direct feedback – no login required."
+                          )
+                        : isQrOnly
+                          ? tr(
+                              "Geschützt: Bewertung nur durch Scannen des Flaschen-QR-Codes.",
+                              "Protected: Rating unlocked by scanning the bottle QR code."
+                            )
+                          : tr(
+                              "Flaschen-Prüfung aktiv: Bewerte per QR-Scan oder Etiketten-Code.",
+                              "Bottle check active: Rate via bottle QR scan or label code."
+                            )}
+                    </p>
+                  </div>
+                </div>
+                {!ratingOpen && !ratingSuccess && !(isQrOnly && !isQrUnlocked) && (
+                  <button
+                    type="button"
+                    onClick={() => setRatingOpen(true)}
+                    className="rounded-xl bg-[var(--bf-primary)] px-4 py-2 text-xs font-bold text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)] border border-white/15 transition-colors cursor-pointer"
+                  >
+                    {tr("Jetzt bewerten", "Rate now")}
+                  </button>
+                )}
+              </div>
+
+              {isQrOnly && !isQrUnlocked ? (
+                <div className="p-6 flex items-start gap-3 text-xs text-stone-600 dark:text-stone-300">
+                  <QrCode className="h-5 w-5 text-stone-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    {tr(
+                      "Für diesen Sud sind Bewertungen ausschließlich durch Scannen des QR-Codes direkt auf der Flasche freigeschaltet.",
+                      "For this batch, ratings are exclusively unlocked by scanning the QR code printed directly on the bottle."
+                    )}
+                  </p>
+                </div>
+              ) : ratingSuccess ? (
+                <div className="p-6 text-center space-y-2">
+                  <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
+                  <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                    {ratingSuccess}
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    {tr(
+                      `Deine Bewertung wurde im Verkostungsprotokoll von ${profile.brewery_name} gespeichert.`,
+                      `Your rating has been saved to ${profile.brewery_name}'s tasting log.`
+                    )}
+                  </p>
+                </div>
+              ) : ratingOpen ? (
+                <form onSubmit={handleRateSubmit} className="p-6 space-y-4">
+                  {/* Bottle-in-hand Label Verification Challenge */}
+                  {needsChallenge && (
+                    <div className="rounded-2xl border border-amber-300/80 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
+                          <Lock className="h-3.5 w-3.5" />
+                          {tr("Flaschen-Prüfung (Etikett ablesen)", "Bottle Verification (Read Label)")}
+                        </span>
+                        <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                          {isLockedOut
+                            ? tr(
+                                `Gesperrt (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} Min.)`,
+                                `Locked (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} min)`
+                              )
+                            : tr(
+                                `${profile.rating_attempts_remaining} Versuch(e) übrig`,
+                                `${profile.rating_attempts_remaining} attempt(s) left`
+                              )}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-700 dark:text-stone-300">{challengePrompt}</p>
+                      <Input
+                        required
+                        disabled={isLockedOut}
+                        placeholder={
+                          profile.rating_challenge_type === "best_before" ||
+                          profile.rating_challenge_type === "bottled_date"
+                            ? tr("z. B. 15.08.2027 oder 08/2027", "e.g. 15.08.2027 or 08/2027")
+                            : tr("Code vom Flaschenetikett eingeben…", "Enter code from bottle label…")
+                        }
+                        value={challengeAnswer}
+                        onChange={(e) => setChallengeAnswer(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  <Field label={tr("Dein Name (optional)", "Your Name (optional)")}>
+                    <Input
+                      placeholder={tr("z. B. Thomas oder Gast", "e.g. Thomas or Guest")}
+                      value={tasterName}
+                      onChange={(e) => setTasterName(e.target.value)}
+                    />
+                  </Field>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {[
+                      { label: tr("Optik & Schaum", "Appearance & Foam"), val: appearance, set: setAppearance },
+                      { label: tr("Geruch & Aroma", "Aroma & Nose"), val: aroma, set: setAroma },
+                      { label: tr("Geschmack", "Flavor"), val: taste, set: setTaste },
+                      { label: tr("Mundgefühl", "Mouthfeel"), val: mouthfeel, set: setMouthfeel },
+                    ].map((item) => (
+                      <div key={item.label} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-stone-700 dark:text-stone-300">
+                          <span>{item.label}</span>
+                          <span className="tabular-nums text-[var(--bf-accent)]">{item.val}/5</span>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => item.set(n)}
+                              className={`h-9 rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
+                                item.val === n
+                                  ? "border-[var(--bf-primary)] bg-[var(--bf-primary)] text-[var(--bf-primary-fg)]"
+                                  : "border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-200"
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs font-semibold text-stone-700 dark:text-stone-300">
+                      <span>{tr("Gesamteindruck (1–10)", "Overall Impression (1–10)")}</span>
+                      <span className="tabular-nums font-bold text-[var(--bf-accent)]">
+                        {overall} / 10
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 sm:grid-cols-10 gap-1">
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                         <button
                           key={n}
                           type="button"
-                          onClick={() => item.set(n)}
+                          onClick={() => setOverall(n)}
                           className={`h-9 rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
-                            item.val === n
+                            overall === n
                               ? "border-[var(--bf-primary)] bg-[var(--bf-primary)] text-[var(--bf-primary-fg)]"
                               : "border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-200"
                           }`}
@@ -425,72 +545,46 @@ export function PublicBeerProfilePage() {
                       ))}
                     </div>
                   </div>
-                ))}
-              </div>
 
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold text-stone-700 dark:text-stone-300">
-                  <span>{tr("Gesamteindruck (1–10)", "Overall Impression (1–10)")}</span>
-                  <span className="tabular-nums font-bold text-[#c86b2d]">{overall} / 10</span>
-                </div>
-                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1">
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setOverall(n)}
-                      className={`h-9 rounded-lg border text-xs font-bold tabular-nums cursor-pointer ${
-                        overall === n
-                          ? "border-[var(--bf-primary)] bg-[var(--bf-primary)] text-[var(--bf-primary-fg)]"
-                          : "border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-200"
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label={tr("Aromaeindrücke (optional)", "Aroma Notes (optional)")}>
+                      <Input
+                        placeholder={tr("z. B. fruchtig, hopfig, malzig…", "e.g. fruity, hoppy, malty…")}
+                        value={aromaNotes}
+                        onChange={(e) => setAromaNotes(e.target.value)}
+                      />
+                    </Field>
+                    <Field label={tr("Kurzer Kommentar (optional)", "Short Comment (optional)")}>
+                      <Input
+                        placeholder={tr("Dein Eindruck zum Bier…", "Your impression of the beer…")}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                      />
+                    </Field>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label={tr("Aromaeindrücke (optional)", "Aroma Notes (optional)")}>
-                  <Input
-                    placeholder={tr("z. B. fruchtig, hopfig, malzig…", "e.g. fruity, hoppy, malty…")}
-                    value={aromaNotes}
-                    onChange={(e) => setAromaNotes(e.target.value)}
-                  />
-                </Field>
-                <Field label={tr("Kurzer Kommentar (optional)", "Short Comment (optional)")}>
-                  <Input
-                    placeholder={tr("Dein Eindruck zum Bier…", "Your impression of the beer…")}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              {rateMut.isError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {tr(
-                    "Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.",
-                    "Rating could not be saved. Please try again."
+                  {ratingError && (
+                    <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
+                      {ratingError}
+                    </div>
                   )}
-                </div>
-              )}
 
-              <div className="flex justify-end gap-2 pt-1">
-                <Button type="button" variant="secondary" onClick={() => setRatingOpen(false)}>
-                  {dict.common.cancel}
-                </Button>
-                <Button type="submit" disabled={rateMut.isPending}>
-                  <Send className="h-3.5 w-3.5" />
-                  {rateMut.isPending
-                    ? dict.common.saving
-                    : tr("Bewertung absenden", "Submit Rating")}
-                </Button>
-              </div>
-            </form>
-          ) : null}
-        </section>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Button type="button" variant="secondary" onClick={() => setRatingOpen(false)}>
+                      {dict.common.cancel}
+                    </Button>
+                    <Button type="submit" disabled={rateMut.isPending || isLockedOut}>
+                      <Send className="h-3.5 w-3.5" />
+                      {rateMut.isPending
+                        ? dict.common.saving
+                        : tr("Bewertung absenden", "Submit Rating")}
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
+            </section>
+          );
+        })()}
       </div>
     </div>
   );
