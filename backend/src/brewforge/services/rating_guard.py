@@ -231,6 +231,12 @@ class RatingRateLimiter:
         self._prune(key, now)
         return len(self._ratings.get(key, ())) < self.max_ratings
 
+    def clear_failures(self, client_ip: str, public_token: str) -> None:
+        """Reset failed attempts after valid verification without consuming rating quota."""
+        key = (client_ip, public_token)
+        self._failures.pop(key, None)
+        self._locked_until.pop(key, None)
+
     def record_success(self, client_ip: str, public_token: str) -> None:
         now = time.monotonic()
         key = (client_ip, public_token)

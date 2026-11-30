@@ -485,6 +485,27 @@ export const usePublicBeerProfile = (token: string | undefined, qrKey?: string) 
     retry: false,
   });
 
+export const useVerifyPublicBeer = (token: string | undefined) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { qr_key?: string; challenge_answer?: string }) =>
+      apiRequest<{ verified: boolean; method: string }>(
+        `/api/public/brews/${encodeURIComponent(token ?? "")}/verify`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+          skipAuth: true,
+        }
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["public-beer-profile", token] });
+    },
+    onError: () => {
+      qc.invalidateQueries({ queryKey: ["public-beer-profile", token] });
+    },
+  });
+};
+
 export const useRatePublicBeer = (token: string | undefined) => {
   const qc = useQueryClient();
   return useMutation({

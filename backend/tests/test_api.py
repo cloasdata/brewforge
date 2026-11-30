@@ -472,7 +472,21 @@ async def test_calendar_crm_orders_tastings_and_openbrewerydb(client: AsyncTestC
     qr_key = brew_detail["rating_qr_key"]
     assert lot_code and qr_key
 
-    # Without code/QR -> 403 Forbidden
+    # Step 1 verification endpoint (/verify): invalid code -> 403, valid lot code -> 200
+    bad_verify = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/verify",
+        json={"challenge_answer": "WRONG-CODE"},
+    )
+    assert bad_verify.status_code == 403
+
+    ok_verify = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/verify",
+        json={"challenge_answer": lot_code.lower()},
+    )
+    assert ok_verify.status_code == 200
+    assert ok_verify.json() == {"verified": True, "method": "lot"}
+
+    # Without code/QR -> 403 Forbidden (server still enforces verification on /rate)
     rejected = await client.post(
         f"/api/public/brews/{brews[0]['public_token']}/rate",
         json={"taster_name": "Random Bot", "overall_score": 1},

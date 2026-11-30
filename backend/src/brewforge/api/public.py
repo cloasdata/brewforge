@@ -8,7 +8,7 @@ from litestar.exceptions import (
     PermissionDeniedException,
     TooManyRequestsException,
 )
-from litestar.status_codes import HTTP_201_CREATED
+from litestar.status_codes import HTTP_200_OK, HTTP_201_CREATED
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,7 @@ from brewforge.models import Brew, BreweryProfile, TastingEntry, TastingSession
 from brewforge.schemas import (
     PublicBeerProfileRead,
     PublicBeerRatingInput,
+    PublicBeerVerifyInput,
     PublicLandingBreweryInfo,
     PublicLandingBrewItem,
     PublicLandingRead,
@@ -202,6 +203,63 @@ class PublicController(Controller):
             rating_attempts_remaining=attempt_status.attempts_remaining,
             rating_locked_seconds=attempt_status.locked_seconds,
         )
+
+    @post("/brews/{public_token:str}/verify", status_code=HTTP_200_OK)
+    async def verify_public_beer_bottle(
+        self,
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+        public_token: str,
+        data: PublicBeerVerifyInput,
+    ) -> dict[str, object]:
+        """Step 1 verification gate: validate bottle label code or QR key before showing rating UI."""
+        brew = (
+            await session.execute(select(Brew).where(Brew.public_token == public_token))
+        ).scalar_one_or_none()
+        if brew is None or not brew.is_public_profile:
+            raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+
+        client_ip = extract_client_ip(request)
+        status_before = rating_limiter.get_status(client_ip, brew.public_token)
+        if status_before.locked_seconds > 0:
+            mins = max(1, (status_before.locked_seconds + 59) // 60)
+            raise TooManyRequestsException(
+                detail=f"Zu viele Fehlversuche. Bitte in ca. {mins} Minute(n) erneut versuchen.",
+                extra={
+                    "attempts_remaining": 0,
+                    "locked_seconds": status_before.locked_seconds,
+                },
+            )
+
+        if not rating_limiter.check_rating_quota(client_ip, brew.public_token):
+            raise TooManyRequestsException(
+                detail="Du hast dieses Bier kürzlich bereits bewertet. Bitte später erneut versuchen."
+            )
+
+        ok, reason = verify_bottle_challenge(brew, data.qr_key, data.challenge_answer)
+        if not ok:
+            after = rating_limiter.record_failure(client_ip, brew.public_token)
+            if after.locked_seconds > 0:
+                mins = max(1, (after.locked_seconds + 59) // 60)
+                raise TooManyRequestsException(
+                    detail=f"Zu viele Fehlversuche – Bewertungen für ca. {mins} Minute(n) gesperrt.",
+                    extra={
+                        "attempts_remaining": 0,
+                        "locked_seconds": after.locked_seconds,
+                    },
+                )
+            if reason == "qr_only":
+                raise PermissionDeniedException(
+                    detail="Bewertungen sind für diesen Sud nur per QR-Code-Scan direkt von der Flasche möglich.",
+                    extra={"attempts_remaining": after.attempts_remaining, "locked_seconds": 0},
+                )
+            raise PermissionDeniedException(
+                detail=f"Etiketten-Prüfung nicht korrekt. Noch {after.attempts_remaining} Versuch(e) übrig.",
+                extra={"attempts_remaining": after.attempts_remaining, "locked_seconds": 0},
+            )
+
+        rating_limiter.clear_failures(client_ip, brew.public_token)
+        return {"verified": True, "method": reason}
 
     @post("/brews/{public_token:str}/rate", status_code=HTTP_201_CREATED)
     async def rate_public_beer(

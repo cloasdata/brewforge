@@ -16,7 +16,11 @@ import {
   Thermometer,
 } from "lucide-react";
 import { ApiError } from "../api/client";
-import { usePublicBeerProfile, useRatePublicBeer } from "../api/hooks";
+import {
+  usePublicBeerProfile,
+  useRatePublicBeer,
+  useVerifyPublicBeer,
+} from "../api/hooks";
 import { useI18n } from "../context/I18nContext";
 import { ebcToHex, formatDate, formatNum } from "../utils/brewing";
 import { Button, Field, Input } from "../components/ui/primitives";
@@ -49,9 +53,12 @@ export function PublicBeerProfilePage() {
   const qrKey = searchParams.get("qr") ?? "";
   const { lang, toggleLang, dict, tr } = useI18n();
   const { data: profile, isLoading, isError } = usePublicBeerProfile(token, qrKey);
+  const verifyMut = useVerifyPublicBeer(token);
   const rateMut = useRatePublicBeer(token);
 
   const [ratingOpen, setRatingOpen] = useState(Boolean(qrKey));
+  const [verifiedByChallenge, setVerifiedByChallenge] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [tasterName, setTasterName] = useState("");
   const [challengeAnswer, setChallengeAnswer] = useState("");
   const [appearance, setAppearance] = useState(4);
@@ -63,6 +70,29 @@ export function PublicBeerProfilePage() {
   const [notes, setNotes] = useState("");
   const [ratingError, setRatingError] = useState<string | null>(null);
   const [ratingSuccess, setRatingSuccess] = useState<string | null>(null);
+
+  const handleVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifyError(null);
+    try {
+      await verifyMut.mutateAsync({
+        qr_key: qrKey,
+        challenge_answer: challengeAnswer.trim(),
+      });
+      setVerifiedByChallenge(true);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setVerifyError(err.detail);
+      } else {
+        setVerifyError(
+          tr(
+            "Prüfung fehlgeschlagen. Bitte erneut versuchen.",
+            "Verification failed. Please try again."
+          )
+        );
+      }
+    }
+  };
 
   const handleRateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,12 +392,12 @@ export function PublicBeerProfilePage() {
           </div>
         </article>
 
-        {/* Guest Rating directly via the Beer Profile (Bottle-in-Hand Protected) */}
+        {/* Guest Rating directly via the Beer Profile (Bottle-in-Hand 2-Step Gate) */}
         {(() => {
           const isQrUnlocked = profile.rating_unlocked_by_qr;
           const isOpenMode = profile.rating_verification_mode === "open";
           const isQrOnly = profile.rating_verification_mode === "qr_only";
-          const needsChallenge = !isOpenMode && !isQrUnlocked && !isQrOnly;
+          const canShowRatingForm = isOpenMode || isQrUnlocked || verifiedByChallenge;
           const isLockedOut = profile.rating_locked_seconds > 0;
           const challengePrompt =
             lang === "en"
@@ -384,15 +414,17 @@ export function PublicBeerProfilePage() {
                       <h2 className="text-sm font-bold">
                         {tr("Wie schmeckt dir dieses Bier?", "How do you like this beer?")}
                       </h2>
-                      {isQrUnlocked && (
+                      {(isQrUnlocked || verifiedByChallenge) && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
                           <ShieldCheck className="h-3 w-3" />{" "}
-                          {tr("Per Flaschen-QR verifiziert", "Verified via Bottle QR")}
+                          {isQrUnlocked
+                            ? tr("Per Flaschen-QR verifiziert", "Verified via Bottle QR")
+                            : tr("Etikett verifiziert", "Bottle verified")}
                         </span>
                       )}
                     </div>
                     <p className="text-xs opacity-80">
-                      {isQrUnlocked || isOpenMode
+                      {canShowRatingForm
                         ? tr(
                             "Gib dem Brauer direkt Feedback – ohne Anmeldung.",
                             "Give the brewer direct feedback – no login required."
@@ -403,8 +435,8 @@ export function PublicBeerProfilePage() {
                               "Protected: Rating unlocked by scanning the bottle QR code."
                             )
                           : tr(
-                              "Flaschen-Prüfung aktiv: Bewerte per QR-Scan oder Etiketten-Code.",
-                              "Bottle check active: Rate via bottle QR scan or label code."
+                              "Flaschen-Prüfung aktiv: Erst Code vom Etikett prüfen, dann bewerten.",
+                              "Bottle check active: Verify the label code first, then rate."
                             )}
                     </p>
                   </div>
@@ -412,10 +444,16 @@ export function PublicBeerProfilePage() {
                 {!ratingOpen && !ratingSuccess && !(isQrOnly && !isQrUnlocked) && (
                   <button
                     type="button"
-                    onClick={() => setRatingOpen(true)}
+                    onClick={() => {
+                      setVerifyError(null);
+                      setRatingError(null);
+                      setRatingOpen(true);
+                    }}
                     className="rounded-xl bg-[var(--bf-primary)] px-4 py-2 text-xs font-bold text-[var(--bf-primary-fg)] hover:bg-[var(--bf-primary-hover)] border border-white/15 transition-colors cursor-pointer"
                   >
-                    {tr("Jetzt bewerten", "Rate now")}
+                    {canShowRatingForm
+                      ? tr("Jetzt bewerten", "Rate now")
+                      : tr("Flasche prüfen & bewerten", "Verify Bottle & Rate")}
                   </button>
                 )}
               </div>
@@ -443,44 +481,76 @@ export function PublicBeerProfilePage() {
                     )}
                   </p>
                 </div>
-              ) : ratingOpen ? (
-                <form onSubmit={handleRateSubmit} className="p-6 space-y-4">
-                  {/* Bottle-in-hand Label Verification Challenge */}
-                  {needsChallenge && (
-                    <div className="rounded-2xl border border-amber-300/80 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
-                          <Lock className="h-3.5 w-3.5" />
-                          {tr("Flaschen-Prüfung (Etikett ablesen)", "Bottle Verification (Read Label)")}
-                        </span>
-                        <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
-                          {isLockedOut
-                            ? tr(
-                                `Gesperrt (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} Min.)`,
-                                `Locked (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} min)`
-                              )
-                            : tr(
-                                `${profile.rating_attempts_remaining} Versuch(e) übrig`,
-                                `${profile.rating_attempts_remaining} attempt(s) left`
-                              )}
-                        </span>
-                      </div>
-                      <p className="text-xs text-stone-700 dark:text-stone-300">{challengePrompt}</p>
-                      <Input
-                        required
-                        disabled={isLockedOut}
-                        placeholder={
-                          profile.rating_challenge_type === "best_before" ||
-                          profile.rating_challenge_type === "bottled_date"
-                            ? tr("z. B. 15.08.2027 oder 08/2027", "e.g. 15.08.2027 or 08/2027")
-                            : tr("Code vom Flaschenetikett eingeben…", "Enter code from bottle label…")
-                        }
-                        value={challengeAnswer}
-                        onChange={(e) => setChallengeAnswer(e.target.value)}
-                      />
+              ) : ratingOpen && !canShowRatingForm ? (
+                /* Step 1: Bottle-in-hand secret verification gate */
+                <form onSubmit={handleVerifySubmit} className="p-6 space-y-4">
+                  <div className="rounded-2xl border border-amber-300/80 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
+                        <Lock className="h-3.5 w-3.5" />
+                        {tr(
+                          "Schritt 1 von 2 · Flaschen-Prüfung",
+                          "Step 1 of 2 · Bottle Verification"
+                        )}
+                      </span>
+                      <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                        {isLockedOut
+                          ? tr(
+                              `Gesperrt (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} Min.)`,
+                              `Locked (~${Math.max(1, Math.ceil(profile.rating_locked_seconds / 60))} min)`
+                            )
+                          : tr(
+                              `${profile.rating_attempts_remaining} Versuch(e) übrig`,
+                              `${profile.rating_attempts_remaining} attempt(s) left`
+                            )}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-stone-700 dark:text-stone-300">
+                      {challengePrompt}
+                    </p>
+                    <Input
+                      required
+                      autoFocus
+                      disabled={isLockedOut || verifyMut.isPending}
+                      placeholder={
+                        profile.rating_challenge_type === "best_before" ||
+                        profile.rating_challenge_type === "bottled_date"
+                          ? tr("z. B. 15.08.2027 oder 08/2027", "e.g. 15.08.2027 or 08/2027")
+                          : tr("Code vom Flaschenetikett eingeben…", "Enter code from bottle label…")
+                      }
+                      value={challengeAnswer}
+                      onChange={(e) => setChallengeAnswer(e.target.value)}
+                    />
+                  </div>
+
+                  {verifyError && (
+                    <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
+                      {verifyError}
                     </div>
                   )}
 
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setVerifyError(null);
+                        setRatingOpen(false);
+                      }}
+                    >
+                      {dict.common.cancel}
+                    </Button>
+                    <Button type="submit" disabled={verifyMut.isPending || isLockedOut}>
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {verifyMut.isPending
+                        ? tr("Prüfe…", "Verifying…")
+                        : tr("Prüfen & freischalten", "Verify & Unlock")}
+                    </Button>
+                  </div>
+                </form>
+              ) : ratingOpen ? (
+                /* Step 2: Unlocked Rating Form */
+                <form onSubmit={handleRateSubmit} className="p-6 space-y-4">
                   <Field label={tr("Dein Name (optional)", "Your Name (optional)")}>
                     <Input
                       placeholder={tr("z. B. Thomas oder Gast", "e.g. Thomas or Guest")}

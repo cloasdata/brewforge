@@ -311,6 +311,11 @@ class PublicTastingSubmitInput(BaseModel):
     notes: str = ""
 
 
+class PublicBeerVerifyInput(BaseModel):
+    qr_key: str = Field(default="", max_length=64)
+    challenge_answer: str = Field(default="", max_length=120)
+
+
 class PublicBeerRatingInput(BaseModel):
     taster_name: str = Field(default="Gast", min_length=1, max_length=120)
     appearance_score: int = Field(default=4, ge=1, le=5)
