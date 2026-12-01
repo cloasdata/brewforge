@@ -699,6 +699,8 @@ export interface BrewCalculations {
     mash_volume_l: number;
     strike_temp_c: number;
     mash_in_target_temp_c: number;
+    infusion_water_l: number;
+    decoction_evaporation_l: number;
   };
   water_chemistry: {
     base_residual_alkalinity_dh: number;

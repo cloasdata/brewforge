@@ -303,3 +303,64 @@ def test_water_blending_with_ro_and_second_profile() -> None:
     blended_25 = bm.blend_water_ions(primary, second, 25.0)
     assert blended_25[0] == pytest.approx(65.0, abs=0.01)
     assert blended_25[3] == pytest.approx(50.0, abs=0.01)
+
+
+def test_water_balance_cold_vs_hot_decoction_and_infusion_sparge_reduction() -> None:
+    # Base: 20 L cold target + 1.5 L trub + 3.0 L boil-off (60 min @ 3 L/h) + 4.32 L grain = 28.82 L cold
+    wb_base = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+    )
+    assert wb_base.total_water_l == pytest.approx(28.82, abs=0.02)
+    # Hot kettle volumes still include 4% thermal expansion (20 / 0.96 + 1.5 = 22.33, +3.0 = 25.33)
+    assert wb_base.post_boil_hot_volume_l == pytest.approx(22.33, abs=0.02)
+    assert wb_base.pre_boil_volume_l == pytest.approx(25.33, abs=0.02)
+
+    # Longer boil (90 min instead of 60 min) increases total water by exact +1.5 L
+    wb_90 = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=90,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+    )
+    assert wb_90.total_water_l == pytest.approx(wb_base.total_water_l + 1.5, abs=0.02)
+
+    # Infusion water (+5.0 L) reduces sparge water by 5.0 L; decoction evaporation (+0.75 L) adds to total water
+    wb_combo = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=2.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+        infusion_water_l=5.0,
+        decoction_evaporation_l=0.75,
+    )
+    assert wb_combo.total_water_l == pytest.approx(28.82 + 0.75, abs=0.02)
+    assert (
+        wb_combo.mash_water_l
+        + wb_combo.infusion_water_l
+        + wb_combo.underlet_water_l
+        + wb_combo.sparge_water_l
+    ) == pytest.approx(wb_combo.total_water_l, abs=0.02)

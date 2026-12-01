@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Flame, GripVertical, Plus, Ruler, Sparkles, Trash2, Wheat } from "lucide-react";
+import { Droplets, Flame, GripVertical, Plus, Ruler, Sparkles, Trash2, Wheat } from "lucide-react";
 import {
   Area,
   CartesianGrid,
@@ -314,55 +314,140 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange }: Props
             'Mash-in target temperature is set directly in the Mash Schedule ("Mash-In" step) — strike water temp is computed automatically'
           )}
         />
-        <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <Field label={tr("Hauptguss-Verh. (L/kg)", "Mash Ratio (L/kg)")}>
-            <Input
-              type="number"
-              step="0.1"
-              value={draft.mash_water_ratio_l_per_kg}
-              onChange={(e) =>
-                onChange({ mash_water_ratio_l_per_kg: Number(e.target.value) } as Partial<T>)
-              }
-            />
-          </Field>
-          <Field label={tr("Vorlagewasser (L)", "Underlet Water (L)")}>
-            <Input
-              type="number"
-              step="0.5"
-              value={draft.underlet_water_l}
-              onChange={(e) =>
-                onChange({ underlet_water_l: Number(e.target.value) } as Partial<T>)
-              }
-            />
-          </Field>
-          <Field label={tr("Malztemperatur (°C)", "Grain Temp. (°C)")}>
-            <Input
-              type="number"
-              step="1"
-              value={draft.grain_temp_c}
-              onChange={(e) => onChange({ grain_temp_c: Number(e.target.value) } as Partial<T>)}
-            />
-          </Field>
-          <Field label={tr("Heizrate (°C/min)", "Heating Rate (°C/min)")}>
-            <Input
-              type="number"
-              step="0.1"
-              value={draft.heating_rate_c_per_min}
-              onChange={(e) =>
-                onChange({ heating_rate_c_per_min: Number(e.target.value) } as Partial<T>)
-              }
-            />
-          </Field>
-          <Field label={tr("Verdampfung (L/h)", "Evaporation (L/h)")}>
-            <Input
-              type="number"
-              step="0.1"
-              value={draft.evaporation_rate_l_per_h}
-              onChange={(e) =>
-                onChange({ evaporation_rate_l_per_h: Number(e.target.value) } as Partial<T>)
-              }
-            />
-          </Field>
+        <div className="p-5 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <Field label={tr("Hauptguss-Verh. (L/kg)", "Mash Ratio (L/kg)")}>
+              <Input
+                type="number"
+                step="0.1"
+                value={draft.mash_water_ratio_l_per_kg}
+                onChange={(e) =>
+                  onChange({ mash_water_ratio_l_per_kg: Number(e.target.value) } as Partial<T>)
+                }
+              />
+            </Field>
+            <Field label={tr("Vorlagewasser (L)", "Underlet Water (L)")}>
+              <Input
+                type="number"
+                step="0.5"
+                value={draft.underlet_water_l}
+                onChange={(e) =>
+                  onChange({ underlet_water_l: Number(e.target.value) } as Partial<T>)
+                }
+              />
+            </Field>
+            <Field label={tr("Malztemperatur (°C)", "Grain Temp. (°C)")}>
+              <Input
+                type="number"
+                step="1"
+                value={draft.grain_temp_c}
+                onChange={(e) => onChange({ grain_temp_c: Number(e.target.value) } as Partial<T>)}
+              />
+            </Field>
+            <Field label={tr("Heizrate (°C/min)", "Heating Rate (°C/min)")}>
+              <Input
+                type="number"
+                step="0.1"
+                value={draft.heating_rate_c_per_min}
+                onChange={(e) =>
+                  onChange({ heating_rate_c_per_min: Number(e.target.value) } as Partial<T>)
+                }
+              />
+            </Field>
+            <Field label={tr("Verdampfung (L/h)", "Evaporation (L/h)")}>
+              <Input
+                type="number"
+                step="0.1"
+                value={draft.evaporation_rate_l_per_h}
+                onChange={(e) =>
+                  onChange({ evaporation_rate_l_per_h: Number(e.target.value) } as Partial<T>)
+                }
+              />
+            </Field>
+          </div>
+
+          {/* Transparent Cold-Water Balance Breakdown */}
+          <div className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/40 dark:bg-sky-950/20 px-4 py-3 space-y-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-sky-900 dark:text-sky-300">
+              <Droplets className="h-3.5 w-3.5" />
+              {tr(
+                "Wasserbilanz-Aufschlüsselung (Kaltwasser 20 °C)",
+                "Water Balance Breakdown (Cold Water 20 °C)"
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-stone-700 dark:text-stone-300 tabular-nums">
+              <span className="font-medium text-stone-500 dark:text-stone-400">
+                {tr("Bedarf:", "Demand:")}
+              </span>
+              <span>
+                {tr("Zielmenge", "Target")} <strong>{formatNum(draft.target_volume_l, 1)} L</strong>
+              </span>
+              <span>+</span>
+              <span>
+                {tr("Trub", "Trub")} <strong>{formatNum(draft.trub_loss_l, 1)} L</strong>
+              </span>
+              <span>+</span>
+              <span>
+                {tr(`Kochen (${draft.boil_time_min} min)`, `Boil (${draft.boil_time_min} min)`)}{" "}
+                <strong>{formatNum(wb.evaporation_loss_l, 1)} L</strong>
+              </span>
+              {(wb.decoction_evaporation_l ?? 0) > 0 && (
+                <>
+                  <span>+</span>
+                  <span>
+                    {tr("Dekoktion", "Decoction")}{" "}
+                    <strong>{formatNum(wb.decoction_evaporation_l, 1)} L</strong>
+                  </span>
+                </>
+              )}
+              <span>+</span>
+              <span>
+                {tr("Treber", "Grain abs.")}{" "}
+                <strong>{formatNum(wb.grain_absorption_l, 1)} L</strong>
+              </span>
+              <span>=</span>
+              <span className="rounded bg-sky-100 dark:bg-sky-900/70 px-1.5 py-0.5 font-bold text-sky-950 dark:text-sky-100">
+                {formatNum(wb.total_water_l, 1)} L {tr("Gesamt", "Total")}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-stone-700 dark:text-stone-300 tabular-nums">
+              <span className="font-medium text-stone-500 dark:text-stone-400">
+                {tr("Aufteilung:", "Split:")}
+              </span>
+              <span>
+                {tr("Hauptguss", "Mash")} <strong>{formatNum(wb.mash_water_l, 1)} L</strong>
+              </span>
+              {(wb.infusion_water_l ?? 0) > 0 && (
+                <>
+                  <span>+</span>
+                  <span>
+                    {tr("Zubrühen", "Infusion")}{" "}
+                    <strong>{formatNum(wb.infusion_water_l, 1)} L</strong>
+                  </span>
+                </>
+              )}
+              {wb.underlet_water_l > 0 && (
+                <>
+                  <span>+</span>
+                  <span>
+                    {tr("Vorlage", "Underlet")}{" "}
+                    <strong>{formatNum(wb.underlet_water_l, 1)} L</strong>
+                  </span>
+                </>
+              )}
+              <span>+</span>
+              <span>
+                {tr("Nachguss", "Sparge")} <strong>{formatNum(wb.sparge_water_l, 1)} L</strong>
+              </span>
+              <span className="text-stone-400 ml-auto text-[11px]">
+                {tr(
+                  `Pfannevoll ${formatNum(wb.pre_boil_volume_l, 1)} L · Kochende ${formatNum(wb.post_boil_hot_volume_l, 1)} L (100 °C heiß, inkl. +${formatNum(draft.cooling_shrinkage_pct, 0)} % Wärmeausdehnung)`,
+                  `Pre-boil ${formatNum(wb.pre_boil_volume_l, 1)} L · Post-boil ${formatNum(wb.post_boil_hot_volume_l, 1)} L (100 °C hot, incl. +${formatNum(draft.cooling_shrinkage_pct, 0)}% expansion)`
+                )}
+              </span>
+            </div>
+          </div>
         </div>
       </Card>
 

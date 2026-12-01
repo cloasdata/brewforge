@@ -357,7 +357,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         mash_steps_dicts, float(entity.mash_in_target_temp_c)
     )
 
-    wb = bm.calculate_water_balance(
+    wb_initial = bm.calculate_water_balance(
         target_volume_l=target_vol,
         total_grain_kg=total_grain_kg,
         mash_water_ratio_l_per_kg=entity.mash_water_ratio_l_per_kg,
@@ -382,17 +382,40 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     computed_mash = bm.calculate_mash_schedule(
         steps=mash_steps_dicts,
         total_grain_kg=total_grain_kg,
-        mash_water_l=wb.mash_water_l,
+        mash_water_l=wb_initial.mash_water_l,
         mash_in_target_temp_c=eff_mash_in_temp,
         default_ramp_rate_c_per_min=entity.heating_rate_c_per_min,
         grain_temp_c=entity.grain_temp_c,
         malt_step_weights=malt_step_weights,
     )
-    eff_strike_temp = wb.strike_temp_c
+    eff_strike_temp = wb_initial.strike_temp_c
     for ms in computed_mash:
         if ms.step_type == "einmaischen" and ms.strike_water_temp_c is not None:
             eff_strike_temp = ms.strike_water_temp_c
             break
+
+    # Account for mash infusion water (reduces sparge) & decoction partial-mash boiling evaporation
+    total_infusion_water_l = sum((ms.infusion_water_l or 0.0) for ms in computed_mash)
+    total_decoction_boil_min = sum(
+        (ms.decoction_boil_min or 0) for ms in computed_mash if ms.step_type == "dekoktion"
+    )
+    decoction_evap_l = (entity.evaporation_rate_l_per_h * 0.5) * (total_decoction_boil_min / 60.0)
+
+    wb = bm.calculate_water_balance(
+        target_volume_l=target_vol,
+        total_grain_kg=total_grain_kg,
+        mash_water_ratio_l_per_kg=entity.mash_water_ratio_l_per_kg,
+        boil_time_min=entity.boil_time_min,
+        evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
+        trub_loss_l=entity.trub_loss_l,
+        underlet_water_l=entity.underlet_water_l,
+        grain_absorption_l_per_kg=entity.grain_absorption_l_per_kg,
+        cooling_shrinkage_pct=entity.cooling_shrinkage_pct,
+        grain_temp_c=entity.grain_temp_c,
+        mash_in_target_temp_c=eff_mash_in_temp,
+        infusion_water_l=total_infusion_water_l,
+        decoction_evaporation_l=decoction_evap_l,
+    )
 
     water_balance = WaterBalanceSchema(
         total_water_l=wb.total_water_l,
@@ -406,6 +429,8 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         mash_volume_l=wb.mash_volume_l,
         strike_temp_c=eff_strike_temp,
         mash_in_target_temp_c=round(eff_mash_in_temp, 1),
+        infusion_water_l=wb.infusion_water_l,
+        decoction_evaporation_l=wb.decoction_evaporation_l,
     )
 
     mash_schedule = [

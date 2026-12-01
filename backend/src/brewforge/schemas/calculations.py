@@ -102,6 +102,8 @@ class WaterBalanceSchema(BaseModel):
     mash_volume_l: float
     strike_temp_c: float
     mash_in_target_temp_c: float = 57.0
+    infusion_water_l: float = 0.0
+    decoction_evaporation_l: float = 0.0
 
 
 class WaterChemistrySchema(BaseModel):

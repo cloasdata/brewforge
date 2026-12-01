@@ -176,13 +176,15 @@ class WaterBalance:
     total_water_l: float
     mash_water_l: float  # Mash water (strike water)
     underlet_water_l: float  # Underlet water (lauter tun below false bottom)
-    sparge_water_l: float  # Sparge water = max(0, total water - mash water - underlet water)
-    pre_boil_volume_l: float  # Pre-boil volume (hot)
-    post_boil_hot_volume_l: float  # Post-boil volume (hot)
-    evaporation_loss_l: float
+    sparge_water_l: float  # Sparge water = max(0, total - mash - infusion - underlet)
+    pre_boil_volume_l: float  # Pre-boil volume (hot, 100 °C)
+    post_boil_hot_volume_l: float  # Post-boil volume (hot, 100 °C)
+    evaporation_loss_l: float  # Main wort boil evaporation
     grain_absorption_l: float
-    mash_volume_l: float  # Total mash volume (mash water + grain displacement)
+    mash_volume_l: float  # Peak mash volume (mash water + infusion + grain displacement)
     strike_temp_c: float  # Strike water temperature
+    infusion_water_l: float = 0.0  # Additional hot water added via infusion mash steps
+    decoction_evaporation_l: float = 0.0  # Evaporation during decoction partial-mash boils
 
 
 def calculate_water_balance(
@@ -197,26 +199,40 @@ def calculate_water_balance(
     cooling_shrinkage_pct: float,
     grain_temp_c: float,
     mash_in_target_temp_c: float,
+    infusion_water_l: float = 0.0,
+    decoction_evaporation_l: float = 0.0,
 ) -> WaterBalance:
-    """Calculates mash water, underlet water, sparge water, pre-boil volume, mash volume & strike temp."""
+    """Calculates cold brewing water balance & hot kettle volumes (incl. boil-off, decoction & infusion).
+
+    Cold total water (20 °C) = target_volume_l + trub_loss_l + boil evaporation
+                               + decoction evaporation + grain absorption.
+    Hot kettle volumes (100 °C) include thermal expansion (`1 / (1 - cooling_shrinkage_pct/100)`)
+    for accurate dipstick gauging, without double-counting thermal expansion as lost cold water.
+    """
     shrink_factor = max(0.85, 1.0 - (cooling_shrinkage_pct / 100.0))
     post_boil_hot_volume_l = (target_volume_l / shrink_factor) + trub_loss_l
     evaporation_loss_l = evaporation_rate_l_per_h * (boil_time_min / 60.0)
     pre_boil_volume_l = post_boil_hot_volume_l + evaporation_loss_l
     grain_absorption_l = total_grain_kg * grain_absorption_l_per_kg
+    dec_evap = max(0.0, decoction_evaporation_l)
+    inf_water = max(0.0, infusion_water_l)
 
-    total_water_l = pre_boil_volume_l + grain_absorption_l
+    # Cold total water demand (20 °C): thermal expansion shrinks back during chilling and is not lost
+    total_water_l = target_volume_l + trub_loss_l + evaporation_loss_l + dec_evap + grain_absorption_l
     mash_water_l = total_grain_kg * mash_water_ratio_l_per_kg
     if mash_water_l > total_water_l > 0:
         mash_water_l = total_water_l
 
     underlet = max(0.0, underlet_water_l)
-    # Underlet water directly reduces sparge water ("negative sparge")
-    sparge_water_l = max(0.0, total_water_l - mash_water_l - underlet)
-    # If mash water + underlet already exceeds computed total water, adjust total water upward
-    effective_total_water_l = max(total_water_l, mash_water_l + underlet + sparge_water_l)
+    # Underlet water and mash infusion water both reduce sparge water directly
+    sparge_water_l = max(0.0, total_water_l - mash_water_l - inf_water - underlet)
+    # If mash + infusion + underlet already exceeds computed total water, adjust total water upward
+    effective_total_water_l = max(total_water_l, mash_water_l + inf_water + underlet + sparge_water_l)
 
-    mash_volume_l = mash_water_l + (total_grain_kg * 0.67)
+    mash_volume_l = max(
+        mash_water_l,
+        mash_water_l + inf_water - dec_evap + (total_grain_kg * 0.67),
+    )
 
     if mash_water_ratio_l_per_kg > 0:
         strike_temp_c = (
@@ -237,6 +253,8 @@ def calculate_water_balance(
         grain_absorption_l=round(grain_absorption_l, 2),
         mash_volume_l=round(mash_volume_l, 2),
         strike_temp_c=round(strike_temp_c, 1),
+        infusion_water_l=round(inf_water, 2),
+        decoction_evaporation_l=round(dec_evap, 2),
     )
 
 
