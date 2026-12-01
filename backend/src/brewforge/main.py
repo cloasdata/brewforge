@@ -3,13 +3,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from litestar import HttpMethod, Litestar, Request, route
+from litestar import HttpMethod, Litestar, Request, Response, route
 from litestar.config.cors import CORSConfig
 from litestar.di import Provide
 from litestar.exceptions import NotAuthorizedException, NotFoundException
 from litestar.openapi import OpenAPIConfig
 from litestar.openapi.plugins import ScalarRenderPlugin, SwaggerRenderPlugin
 from litestar.response import File
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from brewforge.api import (
     AuthController,
@@ -33,6 +34,7 @@ from brewforge.config import settings
 from brewforge.db.seed import seed_demo_data_if_empty
 from brewforge.db.session import DatabaseManager, db_manager
 from brewforge.security import decode_access_token
+from brewforge.services.og_preview import build_og_metadata, inject_og_tags
 
 PUBLIC_PREFIXES = (
     "/api/health",
@@ -76,7 +78,11 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
         http_method=[HttpMethod.GET, HttpMethod.HEAD],
         include_in_schema=False,
     )
-    async def serve_spa(path: str = "") -> File:
+    async def serve_spa(
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+        path: str = "",
+    ) -> File | Response[str]:
         clean_path = path.lstrip("/")
         if clean_path == "api" or clean_path.startswith(("api/", "mcp", "schema")):
             raise NotFoundException(detail="Ressource nicht gefunden.")
@@ -89,6 +95,18 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
                     media_type=mime,
                     content_disposition_type="inline",
                 )
+
+        # Inject rich Open Graph / WhatsApp link previews for landing, beer profiles & tastings
+        if clean_path in ("", "login") or clean_path.startswith(("p/", "t/")):
+            meta = await build_og_metadata(session, request, clean_path)
+            if meta is not None:
+                rendered = inject_og_tags(index_html.read_text(encoding="utf-8"), meta)
+                return Response(
+                    content=rendered,
+                    media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"},
+                )
+
         return File(
             path=index_html,
             media_type="text/html",

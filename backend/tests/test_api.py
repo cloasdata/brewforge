@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from litestar.testing import AsyncTestClient
 
@@ -682,3 +684,82 @@ async def test_equipment_sync_carbonation_water_blend_brew_date_and_onetime_numb
         and item["date"] == "2027-06-15"
         for item in cal["timeline"]
     )
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_open_graph_previews_and_og_images(tmp_path: Path) -> None:
+    """Verify server-side Open Graph tags & raster OG image endpoints for WhatsApp link previews."""
+    import base64
+
+    from brewforge.main import create_app
+
+    # Create a minimal SPA static dir with index.html so serve_spa is active
+    static_dir = tmp_path / "static"
+    static_dir.mkdir()
+    (static_dir / "index.html").write_text(
+        '<!doctype html><html><head><title>BrewForge</title>'
+        '<meta name="description" content="Default" /></head><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+
+    app = create_app(
+        database_url="sqlite+aiosqlite:///:memory:",
+        seed_demo_data=True,
+        auth_enabled=False,
+        static_dir=str(static_dir),
+    )
+    async with AsyncTestClient(app=app) as og_client:
+        # 1. Landing page HTML contains dynamic brewery OG title, description & absolute og:image
+        landing_html = await og_client.get(
+            "/",
+            headers={"x-forwarded-proto": "https", "x-forwarded-host": "brew.example.de"},
+        )
+        assert landing_html.status_code == 200
+        body = landing_html.text
+        assert 'property="og:title"' in body
+        assert "BrewForge Hausbrauerei" in body
+        assert 'property="og:image" content="https://brew.example.de/api/public/landing/og-image"' in body
+
+        # Landing OG image returns real JPEG bytes (fallback BrewForge logo)
+        landing_img = await og_client.get("/api/public/landing/og-image")
+        assert landing_img.status_code == 200
+        assert landing_img.headers["content-type"].startswith("image/")
+        assert len(landing_img.content) > 100
+
+        # 2. Public Beer Profile HTML contains beer-specific OG tags (ABV, OG, IBU, CO2) & no QR key leak
+        brews = (await og_client.get("/api/brews")).json()
+        brew = brews[0]
+        # Upload a tiny 1x1 PNG label data URL to verify binary decoding on /og-image
+        tiny_png = base64.b64encode(
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+            b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+        ).decode("ascii")
+        await og_client.patch(
+            f"/api/brews/{brew['id']}",
+            json={
+                "label_image_url": f"data:image/png;base64,{tiny_png}",
+                "tasting_notes": "Fruchtige Zitrusnoten und knackige Bittere",
+            },
+        )
+
+        token = brew["public_token"]
+        prof_html = await og_client.get(
+            f"/p/{token}?qr=TOPSECRETKEY",
+            headers={"x-forwarded-proto": "https", "x-forwarded-host": "brew.example.de"},
+        )
+        assert prof_html.status_code == 200
+        pbody = prof_html.text
+        assert brew["name"] in pbody
+        assert "IBU" in pbody
+        assert "CO₂" in pbody
+        assert "Fruchtige Zitrusnoten" in pbody
+        assert f'content="https://brew.example.de/api/public/brews/{token}/og-image"' in pbody
+        assert f'property="og:url" content="https://brew.example.de/p/{token}"' in pbody
+        assert "TOPSECRETKEY" not in pbody  # QR unlock key never leaked into OG meta!
+
+        # Beer OG image decodes and serves the PNG label bytes
+        beer_img = await og_client.get(f"/api/public/brews/{token}/og-image")
+        assert beer_img.status_code == 200
+        assert beer_img.headers["content-type"] == "image/png"
+        assert beer_img.content.startswith(b"\x89PNG")

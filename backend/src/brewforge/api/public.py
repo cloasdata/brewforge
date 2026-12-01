@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any, ClassVar
 
-from litestar import Controller, Request, get, post
+from litestar import Controller, Request, Response, get, post
 from litestar.exceptions import (
     ClientException,
     NotFoundException,
@@ -26,6 +26,7 @@ from brewforge.schemas import (
     PublicTastingSubmitInput,
 )
 from brewforge.services.calculation_service import compute_calculations
+from brewforge.services.og_preview import decode_raster_data_url, load_fallback_logo
 from brewforge.services.rating_guard import (
     build_challenge_prompt,
     extract_client_ip,
@@ -120,6 +121,81 @@ class PublicController(Controller):
             brewery=brewery_info,
             ready_brews=ready_brews,
             upcoming_brews=upcoming_brews,
+        )
+
+    @get("/landing/og-image")
+    async def get_landing_og_image(self, session: AsyncSession) -> Response[bytes]:
+        """Serve a real raster image (JPEG/PNG/WebP) for WhatsApp / Open Graph landing previews."""
+        app_settings = await get_or_create_app_settings(session)
+        if app_settings.landing_show_brewery:
+            brewery = (
+                await session.execute(
+                    select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1)
+                )
+            ).scalar_one_or_none()
+            if brewery and brewery.logo_data_url:
+                decoded = decode_raster_data_url(brewery.logo_data_url)
+                if decoded is not None:
+                    raw, mime = decoded
+                    return Response(
+                        content=raw,
+                        media_type=mime,
+                        headers={"Cache-Control": "public, max-age=3600"},
+                    )
+        fallback = load_fallback_logo()
+        if fallback is None:
+            raise NotFoundException(detail="Vorschaubild nicht verfügbar.")
+        raw, mime = fallback
+        return Response(
+            content=raw,
+            media_type=mime,
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    @get("/brews/{public_token:str}/og-image")
+    async def get_public_beer_og_image(
+        self,
+        session: AsyncSession,
+        public_token: str,
+    ) -> Response[bytes]:
+        """Serve the beer label (or brewery/default logo) as a raster image for WhatsApp previews."""
+        brew = (
+            await session.execute(select(Brew).where(Brew.public_token == public_token))
+        ).scalar_one_or_none()
+        if brew is None or not brew.is_public_profile:
+            raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+
+        if brew.label_image_url:
+            decoded = decode_raster_data_url(brew.label_image_url)
+            if decoded is not None:
+                raw, mime = decoded
+                return Response(
+                    content=raw,
+                    media_type=mime,
+                    headers={"Cache-Control": "public, max-age=3600"},
+                )
+
+        brewery = (
+            await session.execute(select(BreweryProfile).order_by(BreweryProfile.id.asc()).limit(1))
+        ).scalar_one_or_none()
+        if brewery and brewery.logo_data_url:
+            decoded = decode_raster_data_url(brewery.logo_data_url)
+            if decoded is not None:
+                raw, mime = decoded
+                return Response(
+                    content=raw,
+                    media_type=mime,
+                    headers={"Cache-Control": "public, max-age=3600"},
+                )
+
+        fallback = load_fallback_logo()
+        if fallback is None:
+            raise NotFoundException(detail="Vorschaubild nicht verfügbar.")
+        raw, mime = fallback
+        return Response(
+            content=raw,
+            media_type=mime,
+            headers={"Cache-Control": "public, max-age=3600"},
         )
 
     @get("/brews/{public_token:str}")

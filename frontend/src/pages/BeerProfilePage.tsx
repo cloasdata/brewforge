@@ -270,22 +270,22 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
           </div>
 
           {/* Tasting Metrics (without recipe details) */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+            <div className="sm:col-span-2 min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                 {tr("Alkohol", "Alcohol")}
               </div>
-              <div className="mt-1 text-xl font-black text-stone-900 tabular-nums">
+              <div className="mt-1 text-2xl font-black text-stone-900 tabular-nums whitespace-nowrap">
                 {formatNum(abv, 1)} %
               </div>
               <div className="text-[11px] text-stone-500">{tr("vol.", "ABV")}</div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            <div className="sm:col-span-2 min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                 {tr("Stammwürze", "Original Gravity")}
               </div>
-              <div className="mt-1 text-xl font-black text-stone-900 tabular-nums">
+              <div className="mt-1 text-2xl font-black text-stone-900 tabular-nums whitespace-nowrap">
                 {formatNum(og, 1)} °P
               </div>
               <div className="text-[11px] text-stone-500">
@@ -293,32 +293,32 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            <div className="col-span-2 sm:col-span-2 min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                 {tr("Bittere", "Bitterness")}
               </div>
-              <div className="mt-1 text-xl font-black text-emerald-800 tabular-nums">
+              <div className="mt-1 text-2xl font-black text-emerald-800 tabular-nums whitespace-nowrap">
                 {formatNum(ibu, 0)} IBU
               </div>
               <div className="text-[11px] text-stone-500">{bitter.label}</div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            <div className="col-span-2 sm:col-span-3 min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                 {tr("Karbonisierung", "Carbonation")}
               </div>
-              <div className="mt-1 text-xl font-black text-amber-800 tabular-nums">
-                {formatNum(entity.target_co2_g_l, 1)} g/L
+              <div className="mt-1 text-xl font-black text-amber-800 tabular-nums whitespace-nowrap">
+                {formatNum(entity.target_co2_g_l, 1)} g/L CO₂
               </div>
               <div className="text-[11px] text-stone-500">{carbLabel}</div>
             </div>
 
-            <div className="col-span-2 sm:col-span-1 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            <div className="col-span-2 sm:col-span-3 min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                 {tr("Trinktemperatur", "Serving Temp")}
               </div>
-              <div className="mt-1 text-lg font-black text-sky-900 flex items-center justify-center gap-1">
-                <Thermometer className="h-4 w-4 text-sky-600 shrink-0" />
+              <div className="mt-1 text-xl font-black text-sky-900 flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <Thermometer className="h-5 w-5 text-sky-600 shrink-0" />
                 {servingTemp}
               </div>
               <div className="text-[11px] text-stone-500">{tr("Empfohlen", "Recommended")}</div>
