@@ -21,15 +21,25 @@ interface Props {
   onChange: (patch: Partial<BrewDetail>) => void;
 }
 
+function toLocalDateTimeInput(d = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function FermentationTab({ draft, onChange }: Props) {
   const { dict, tr } = useI18n();
   const addEntry = useAddFermentationEntry(draft.id);
   const delEntry = useDeleteFermentationEntry(draft.id);
 
+  const defaultTemp = draft.calculations.fermentation_plan
+    ? String(draft.calculations.fermentation_plan.effective_fermentation_temp_c)
+    : "19.5";
+
   const [newEntry, setNewEntry] = useState({
+    measured_at: toLocalDateTimeInput(),
     reading_type: "plato" as ReadingType,
     raw_value: "",
-    temp_c: "19.5",
+    temp_c: defaultTemp,
     notes: "",
   });
 
@@ -46,7 +56,10 @@ export function FermentationTab({ draft, onChange }: Props) {
   const handleAddMeasurement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEntry.raw_value) return;
+    const parsedDate = newEntry.measured_at ? new Date(newEntry.measured_at) : null;
     await addEntry.mutateAsync({
+      measured_at:
+        parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : undefined,
       reading_type: newEntry.reading_type,
       raw_value: Number(newEntry.raw_value),
       temp_c: Number(newEntry.temp_c) || 20,
@@ -107,6 +120,13 @@ export function FermentationTab({ draft, onChange }: Props) {
         <Card>
           <CardHeader title={tr("Messwert hinzufügen", "Add Reading")} />
           <form onSubmit={handleAddMeasurement} className="p-5 space-y-3">
+            <Field label={tr("Datum & Uhrzeit", "Date & Time")}>
+              <Input
+                type="datetime-local"
+                value={newEntry.measured_at}
+                onChange={(e) => setNewEntry({ ...newEntry, measured_at: e.target.value })}
+              />
+            </Field>
             <Field label={tr("Messart", "Measurement Type")}>
               <Select
                 value={newEntry.reading_type}
