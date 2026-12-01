@@ -422,6 +422,31 @@ export function BrewDetailPage() {
               <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
                 <input
                   type="checkbox"
+                  checked={draft.rating_verification_mode === "closed"}
+                  onChange={(e) =>
+                    handlePatch({
+                      rating_verification_mode: e.target.checked ? "closed" : "label_or_qr",
+                    })
+                  }
+                  className="mt-0.5 accent-amber-600"
+                />
+                <span>
+                  <strong className="block text-stone-900 dark:text-stone-100">
+                    {tr(
+                      "Bewertung temporär schließen",
+                      "Temporarily close ratings"
+                    )}
+                  </strong>
+                  {tr(
+                    "Gäste sehen den Steckbrief mit dem Hinweis „Bewertung derzeit geschlossen“ (z. B. bis der Sud abgefüllt ist).",
+                    "Guests can still view the profile and see 'Ratings currently closed' (e.g. until the batch is bottled)."
+                  )}
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
                   checked={draft.is_public_profile}
                   onChange={(e) => handlePatch({ is_public_profile: e.target.checked })}
                   className="mt-0.5 accent-amber-600"

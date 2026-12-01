@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Flame,
   Image as ImageIcon,
+  Lock,
   QrCode,
   ShieldCheck,
   Trash2,
@@ -366,13 +367,51 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
               {/* Bottle-in-hand Rating Verification Config */}
               {!readOnly && (
                 <div className="border-t border-stone-100 dark:border-stone-800 pt-4 space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800 dark:text-stone-200">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                    {tr(
-                      "Bewertungsschutz (Flasche in der Hand · max. 5 Fehlversuche)",
-                      "Rating Protection (Bottle-in-Hand · max. 5 failed attempts)"
-                    )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800 dark:text-stone-200">
+                      {brew.rating_verification_mode === "closed" ? (
+                        <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                      ) : (
+                        <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      )}
+                      {tr(
+                        "Bewertungsschutz (Flasche in der Hand · max. 5 Fehlversuche)",
+                        "Rating Protection (Bottle-in-Hand · max. 5 failed attempts)"
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={brew.rating_verification_mode === "closed" ? "primary" : "secondary"}
+                      onClick={() =>
+                        onChange({
+                          rating_verification_mode:
+                            brew.rating_verification_mode === "closed" ? "label_or_qr" : "closed",
+                        } as unknown as Partial<T>)
+                      }
+                    >
+                      {brew.rating_verification_mode === "closed" ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {tr("Bewertung wieder öffnen", "Reopen ratings")}
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3.5 w-3.5" />
+                          {tr("Bewertung pausieren", "Pause ratings")}
+                        </>
+                      )}
+                    </Button>
                   </div>
+
+                  {brew.rating_verification_mode === "closed" && (
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200 leading-relaxed">
+                      {tr(
+                        "Bewertung derzeit geschlossen: Gäste können den Steckbrief lesen, aber noch nicht bewerten (auch nicht per QR-Scan). Ideal, bis der Sud abgefüllt ist – deine Etiketten- & QR-Einstellungen bleiben gespeichert.",
+                        "Ratings currently closed: Guests can still read the Beer Profile, but cannot submit ratings (even via QR scan). Ideal until the batch is bottled — your label & QR settings remain saved."
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Field label={tr("Prüfmodus", "Verification Mode")}>
@@ -392,6 +431,9 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
                         </option>
                         <option value="open">
                           {tr("Offen (ohne Prüfung)", "Open (no verification)")}
+                        </option>
+                        <option value="closed">
+                          {tr("Geschlossen (Bewertung pausiert)", "Closed (ratings paused)")}
                         </option>
                       </Select>
                     </Field>

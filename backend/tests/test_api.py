@@ -551,6 +551,37 @@ async def test_calendar_crm_orders_tastings_and_openbrewerydb(client: AsyncTestC
     assert locked.status_code == 429
     rating_limiter.reset()
 
+    # Temporarily closing ratings blocks /verify and /rate even with a valid QR key, while profile stays readable
+    await client.patch(
+        f"/api/brews/{brews[0]['id']}",
+        json={"rating_verification_mode": "closed"},
+    )
+    pub_closed = (
+        await client.get(f"/api/public/brews/{brews[0]['public_token']}?qr={qr_key}")
+    ).json()
+    assert pub_closed["rating_verification_mode"] == "closed"
+    assert pub_closed["rating_unlocked_by_qr"] is False
+    closed_verify = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/verify",
+        json={"qr_key": qr_key, "challenge_answer": lot_code},
+    )
+    assert closed_verify.status_code == 403
+    closed_rate = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/rate",
+        json={"taster_name": "Too Early", "overall_score": 8, "qr_key": qr_key},
+    )
+    assert closed_rate.status_code == 403
+    # Reopen ratings -> verification works again immediately
+    await client.patch(
+        f"/api/brews/{brews[0]['id']}",
+        json={"rating_verification_mode": "label_or_qr"},
+    )
+    reopened_verify = await client.post(
+        f"/api/public/brews/{brews[0]['public_token']}/verify",
+        json={"challenge_answer": lot_code},
+    )
+    assert reopened_verify.status_code == 200
+
     # 4. Generate Open Brewery DB submission payload
     await client.patch(
         "/api/brewery",

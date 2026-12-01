@@ -413,10 +413,15 @@ export function PublicBeerProfilePage() {
 
         {/* Guest Rating directly via the Beer Profile (Bottle-in-Hand 2-Step Gate) */}
         {(() => {
-          const isQrUnlocked = profile.rating_unlocked_by_qr;
+          const isClosed = profile.rating_verification_mode === "closed";
+          const isNotBottledYet =
+            profile.status === "geplant" ||
+            profile.status === "brautag" ||
+            profile.status === "gaerung";
+          const isQrUnlocked = !isClosed && profile.rating_unlocked_by_qr;
           const isOpenMode = profile.rating_verification_mode === "open";
           const isQrOnly = profile.rating_verification_mode === "qr_only";
-          const canShowRatingForm = isOpenMode || isQrUnlocked || verifiedByChallenge;
+          const canShowRatingForm = !isClosed && (isOpenMode || isQrUnlocked || verifiedByChallenge);
           const isLockedOut = profile.rating_locked_seconds > 0;
           const challengePrompt =
             lang === "en"
@@ -427,13 +432,24 @@ export function PublicBeerProfilePage() {
             <section className="overflow-hidden rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-sm print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--bf-banner-bg)] px-6 py-4 text-[var(--bf-banner-fg)]">
                 <div className="flex items-center gap-2.5">
-                  <MessageSquareHeart className="h-5 w-5 text-[var(--bf-banner-accent)] shrink-0" />
+                  {isClosed ? (
+                    <Lock className="h-5 w-5 text-[var(--bf-banner-accent)] shrink-0" />
+                  ) : (
+                    <MessageSquareHeart className="h-5 w-5 text-[var(--bf-banner-accent)] shrink-0" />
+                  )}
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-sm font-bold">
-                        {tr("Wie schmeckt dir dieses Bier?", "How do you like this beer?")}
+                        {isClosed
+                          ? tr("Bewertung derzeit geschlossen", "Ratings currently closed")
+                          : tr("Wie schmeckt dir dieses Bier?", "How do you like this beer?")}
                       </h2>
-                      {(isQrUnlocked || verifiedByChallenge) && (
+                      {isClosed && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                          <Lock className="h-3 w-3" /> {tr("Geschlossen", "Closed")}
+                        </span>
+                      )}
+                      {!isClosed && (isQrUnlocked || verifiedByChallenge) && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
                           <ShieldCheck className="h-3 w-3" />{" "}
                           {isQrUnlocked
@@ -443,24 +459,34 @@ export function PublicBeerProfilePage() {
                       )}
                     </div>
                     <p className="text-xs opacity-80">
-                      {canShowRatingForm
-                        ? tr(
-                            "Gib dem Brauer direkt Feedback – ohne Anmeldung.",
-                            "Give the brewer direct feedback – no login required."
-                          )
-                        : isQrOnly
+                      {isClosed
+                        ? isNotBottledYet
                           ? tr(
-                              "Geschützt: Bewertung nur durch Scannen des Flaschen-QR-Codes.",
-                              "Protected: Rating unlocked by scanning the bottle QR code."
+                              "Dieser Sud ist noch nicht abgefüllt.",
+                              "This batch has not been bottled yet."
                             )
                           : tr(
-                              "Flaschen-Prüfung aktiv: Erst Code vom Etikett prüfen, dann bewerten.",
-                              "Bottle check active: Verify the label code first, then rate."
-                            )}
+                              "Bewertungen sind für diesen Sud vorübergehend deaktiviert.",
+                              "Ratings are temporarily paused for this batch."
+                            )
+                        : canShowRatingForm
+                          ? tr(
+                              "Gib dem Brauer direkt Feedback – ohne Anmeldung.",
+                              "Give the brewer direct feedback – no login required."
+                            )
+                          : isQrOnly
+                            ? tr(
+                                "Geschützt: Bewertung nur durch Scannen des Flaschen-QR-Codes.",
+                                "Protected: Rating unlocked by scanning the bottle QR code."
+                              )
+                            : tr(
+                                "Flaschen-Prüfung aktiv: Erst Code vom Etikett prüfen, dann bewerten.",
+                                "Bottle check active: Verify the label code first, then rate."
+                              )}
                     </p>
                   </div>
                 </div>
-                {!ratingOpen && !ratingSuccess && !(isQrOnly && !isQrUnlocked) && (
+                {!isClosed && !ratingOpen && !ratingSuccess && !(isQrOnly && !isQrUnlocked) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -477,7 +503,22 @@ export function PublicBeerProfilePage() {
                 )}
               </div>
 
-              {isQrOnly && !isQrUnlocked ? (
+              {isClosed ? (
+                <div className="p-6 flex items-start gap-3 text-xs text-stone-600 dark:text-stone-300">
+                  <Lock className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    {isNotBottledYet
+                      ? tr(
+                          "Bewertung derzeit geschlossen – dieser Sud befindet sich noch in der Entstehung bzw. Reifung. Sobald das Bier abgefüllt ist, wird die Bewertung hier freigeschaltet.",
+                          "Ratings currently closed — this batch is still being brewed or conditioning. Once bottled, ratings will open here."
+                        )
+                      : tr(
+                          "Bewertung derzeit geschlossen – die Brauerei hat Bewertungen für diesen Sud vorübergehend pausiert. Der Steckbrief bleibt weiterhin einsehbar.",
+                          "Ratings currently closed — the brewery has temporarily paused ratings for this batch. The beer profile remains viewable."
+                        )}
+                  </p>
+                </div>
+              ) : isQrOnly && !isQrUnlocked ? (
                 <div className="p-6 flex items-start gap-3 text-xs text-stone-600 dark:text-stone-300">
                   <QrCode className="h-5 w-5 text-stone-400 shrink-0 mt-0.5" />
                   <p className="leading-relaxed">

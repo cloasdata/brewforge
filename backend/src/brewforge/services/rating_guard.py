@@ -125,6 +125,8 @@ def verify_bottle_challenge(
 ) -> tuple[bool, str]:
     """Verify whether a guest may submit a rating via QR key or bottle-label challenge."""
     mode = (brew.rating_verification_mode or "label_or_qr").strip().lower()
+    if mode == "closed":
+        return False, "closed"
     if mode == "open":
         return True, "open"
 

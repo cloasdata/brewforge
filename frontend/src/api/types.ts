@@ -24,7 +24,7 @@ export type PrimingAgent =
   | "zwangskarbonisierung";
 export type Severity = "ok" | "hinweis" | "warnung";
 export type EnergySource = "strom" | "fluessiggas" | "festbrennstoff";
-export type RatingVerificationMode = "label_or_qr" | "qr_only" | "open";
+export type RatingVerificationMode = "label_or_qr" | "qr_only" | "open" | "closed";
 export type RatingChallengeType = "lot" | "best_before" | "bottled_date" | "custom";
 
 export interface UserInfo {
@@ -54,6 +54,7 @@ export interface PublicBeerProfile {
   brew_number: number;
   name: string;
   style: string;
+  status?: BrewStatus;
   label_image_url: string;
   brewery_name: string;
   brewery_tagline: string;

@@ -27,7 +27,7 @@ from brewforge.schemas.recipe import (
 BrewStatus = Literal["geplant", "brautag", "gaerung", "abgefuellt", "verbraucht"]
 ReadingType = Literal["plato", "brix", "sg"]
 PrimingAgent = Literal["haushaltszucker", "traubenzucker", "speise", "zwangskarbonisierung"]
-RatingVerificationMode = Literal["label_or_qr", "qr_only", "open"]
+RatingVerificationMode = Literal["label_or_qr", "qr_only", "open", "closed"]
 RatingChallengeType = Literal["lot", "best_before", "bottled_date", "custom"]
 
 
@@ -265,6 +265,7 @@ class PublicBeerProfileRead(BaseModel):
     brew_number: int
     name: str
     style: str
+    status: BrewStatus = "abgefuellt"
     label_image_url: str
     brewery_name: str
     brewery_tagline: str

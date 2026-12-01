@@ -242,13 +242,15 @@ class PublicController(Controller):
         client_ip = extract_client_ip(request)
         attempt_status = rating_limiter.get_status(client_ip, brew.public_token)
         eff_type, prompt_de, prompt_en = build_challenge_prompt(brew)
-        unlocked_by_qr = is_valid_qr_key(brew, qr)
+        is_closed = (brew.rating_verification_mode or "").strip().lower() == "closed"
+        unlocked_by_qr = False if is_closed else is_valid_qr_key(brew, qr)
 
         return PublicBeerProfileRead(
             public_token=brew.public_token,
             brew_number=brew.brew_number,
             name=brew.name,
             style=brew.style,
+            status=brew.status,  # type: ignore[arg-type]
             label_image_url=brew.label_image_url,
             brewery_name=brewery.name if brewery else "Hausbrauerei",
             brewery_tagline=brewery.tagline if brewery else "",
@@ -295,6 +297,10 @@ class PublicController(Controller):
         ).scalar_one_or_none()
         if brew is None or not brew.is_public_profile:
             raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+        if (brew.rating_verification_mode or "").strip().lower() == "closed":
+            raise PermissionDeniedException(
+                detail="Bewertungen sind für diesen Sud derzeit geschlossen."
+            )
 
         client_ip = extract_client_ip(request)
         status_before = rating_limiter.get_status(client_ip, brew.public_token)
@@ -351,6 +357,10 @@ class PublicController(Controller):
         ).scalar_one_or_none()
         if brew is None or not brew.is_public_profile:
             raise NotFoundException(detail="Öffentlicher Bier-Steckbrief nicht gefunden oder deaktiviert.")
+        if (brew.rating_verification_mode or "").strip().lower() == "closed":
+            raise PermissionDeniedException(
+                detail="Bewertungen sind für diesen Sud derzeit geschlossen."
+            )
 
         client_ip = extract_client_ip(request)
         status_before = rating_limiter.get_status(client_ip, brew.public_token)
