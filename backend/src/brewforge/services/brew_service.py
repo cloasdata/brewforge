@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from litestar.exceptions import ClientException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +45,24 @@ async def next_brew_number(session: AsyncSession) -> int:
     max_existing = int(result.scalar_one())
     app_settings = await get_or_create_app_settings(session)
     return max(max_existing + 1, int(app_settings.brew_number_start or 1))
+
+
+async def validate_unique_brew_number(
+    session: AsyncSession,
+    brew_number: int,
+    *,
+    exclude_brew_id: int | None = None,
+) -> None:
+    """Ensure manually chosen brew numbers do not collide with existing brews."""
+    stmt = select(Brew.id).where(Brew.brew_number == brew_number)
+    if exclude_brew_id is not None:
+        stmt = stmt.where(Brew.id != exclude_brew_id)
+    existing_id = (await session.execute(stmt.limit(1))).scalar_one_or_none()
+    if existing_id is not None:
+        raise ClientException(
+            status_code=409,
+            detail=f"Sudnummer #{brew_number} ist bereits vergeben.",
+        )
 
 
 def to_brew_summary(brew: Brew) -> BrewSummaryRead:
@@ -119,7 +138,11 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
             )
         ).scalar_one_or_none()
 
-    brew_num = await next_brew_number(session)
+    if payload.brew_number is not None:
+        await validate_unique_brew_number(session, payload.brew_number)
+        brew_num = payload.brew_number
+    else:
+        brew_num = await next_brew_number(session)
     brew = Brew(
         brew_number=brew_num,
         bottle_lot_code=generate_lot_code(brew_num),
@@ -171,6 +194,13 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
 async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) -> Brew:
     update_data = payload.model_dump(exclude_unset=True)
     list_fields = {"malts", "hops", "yeasts", "miscs", "mash_steps", "water_additions"}
+
+    if "brew_number" in update_data:
+        new_num = update_data["brew_number"]
+        if new_num is None:
+            update_data.pop("brew_number")
+        elif new_num != brew.brew_number:
+            await validate_unique_brew_number(session, new_num, exclude_brew_id=brew.id)
 
     if "equipment_id" in update_data and update_data["equipment_id"] != brew.equipment_id:
         new_eq = (

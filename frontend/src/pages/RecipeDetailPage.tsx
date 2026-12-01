@@ -11,7 +11,7 @@ import {
   Sparkles,
   Unlock,
 } from "lucide-react";
-import { apiRequest } from "../api/client";
+import { ApiError, apiRequest } from "../api/client";
 import { useCreateBrewFromRecipe, useEquipment, useRecipe, useUpdateRecipe } from "../api/hooks";
 import type { RecipeDetail } from "../api/types";
 import { useI18n } from "../context/I18nContext";
@@ -96,7 +96,9 @@ export function RecipeDetailPage() {
   const [draft, setDraft] = useState<RecipeDetail | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
   const [brewModalOpen, setBrewModalOpen] = useState(false);
+  const [brewLaunchError, setBrewLaunchError] = useState<string | null>(null);
   const [brewLaunch, setBrewLaunch] = useState({
+    brew_number: "",
     name: "",
     target_volume_l: "20",
     equipment_id: "",
@@ -263,7 +265,9 @@ export function RecipeDetailPage() {
           <Button
             size="sm"
             onClick={() => {
+              setBrewLaunchError(null);
               setBrewLaunch({
+                brew_number: "",
                 name: draft.name,
                 target_volume_l: String(draft.target_volume_l),
                 equipment_id: draft.equipment_id ? String(draft.equipment_id) : "",
@@ -453,19 +457,31 @@ export function RecipeDetailPage() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            const created = await createBrew.mutateAsync({
-              recipeId: draft.id,
-              payload: {
-                name: brewLaunch.name.trim() || draft.name,
-                target_volume_l: Number(brewLaunch.target_volume_l) || draft.target_volume_l,
-                equipment_id: brewLaunch.equipment_id ? Number(brewLaunch.equipment_id) : null,
-                brewed_at: brewLaunch.planned_date
-                  ? new Date(`${brewLaunch.planned_date}T09:00:00`).toISOString()
-                  : null,
-              },
-            });
-            setBrewModalOpen(false);
-            navigate(`/sude/${created.id}`);
+            setBrewLaunchError(null);
+            try {
+              const created = await createBrew.mutateAsync({
+                recipeId: draft.id,
+                payload: {
+                  brew_number: brewLaunch.brew_number.trim()
+                    ? Number(brewLaunch.brew_number)
+                    : null,
+                  name: brewLaunch.name.trim() || draft.name,
+                  target_volume_l: Number(brewLaunch.target_volume_l) || draft.target_volume_l,
+                  equipment_id: brewLaunch.equipment_id ? Number(brewLaunch.equipment_id) : null,
+                  brewed_at: brewLaunch.planned_date
+                    ? new Date(`${brewLaunch.planned_date}T09:00:00`).toISOString()
+                    : null,
+                },
+              });
+              setBrewModalOpen(false);
+              navigate(`/sude/${created.id}`);
+            } catch (err) {
+              setBrewLaunchError(
+                err instanceof ApiError
+                  ? err.detail
+                  : tr("Sud konnte nicht angelegt werden.", "Could not create brew.")
+              );
+            }
           }}
           className="space-y-4"
         >
@@ -500,19 +516,38 @@ export function RecipeDetailPage() {
               </Select>
             </Field>
           </div>
-          <Field
-            label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
-            hint={tr(
-              "Brautag, geplante Abfüllung & Trinkreife erscheinen automatisch im Braukalender",
-              "Brew day, planned bottling & ready date appear automatically in the brew calendar"
-            )}
-          >
-            <Input
-              type="date"
-              value={brewLaunch.planned_date}
-              onChange={(e) => setBrewLaunch({ ...brewLaunch, planned_date: e.target.value })}
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
+              hint={tr(
+                "Brautag, Abfüllung & Trinkreife erscheinen im Kalender",
+                "Brew day, bottling & ready date appear in calendar"
+              )}
+            >
+              <Input
+                type="date"
+                value={brewLaunch.planned_date}
+                onChange={(e) => setBrewLaunch({ ...brewLaunch, planned_date: e.target.value })}
+              />
+            </Field>
+            <Field
+              label={tr("Sudnummer (optional)", "Brew Number (optional)")}
+              hint={tr("Leer = automatisch · z. B. für historische Sude", "Blank = auto · e.g. for historical brews")}
+            >
+              <Input
+                type="number"
+                min={1}
+                placeholder={tr("Automatisch", "Automatic")}
+                value={brewLaunch.brew_number}
+                onChange={(e) => setBrewLaunch({ ...brewLaunch, brew_number: e.target.value })}
+              />
+            </Field>
+          </div>
+          {brewLaunchError && (
+            <div className="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+              {brewLaunchError}
+            </div>
+          )}
           {brewLaunch.planned_date && draft.calculations.fermentation_plan && (() => {
             const fp = draft.calculations.fermentation_plan;
             const start = new Date(`${brewLaunch.planned_date}T09:00:00`);

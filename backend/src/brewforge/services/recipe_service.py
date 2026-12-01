@@ -515,10 +515,14 @@ async def create_brew_from_recipe(
     req: CreateBrewFromRecipeRequest,
 ) -> Brew:
     """Creates a new numbered brew from a recipe – including volume scaling & planned date."""
-    from brewforge.services.brew_service import next_brew_number
+    from brewforge.services.brew_service import next_brew_number, validate_unique_brew_number
     from brewforge.services.rating_guard import generate_lot_code
 
-    next_num = await next_brew_number(session)
+    if req.brew_number is not None:
+        await validate_unique_brew_number(session, req.brew_number)
+        next_num = req.brew_number
+    else:
+        next_num = await next_brew_number(session)
     eq_id = req.equipment_id if req.equipment_id is not None else recipe.equipment_id
     eq = await session.get(Equipment, eq_id) if eq_id else None
     wp_id = req.water_profile_id if req.water_profile_id is not None else recipe.water_profile_id

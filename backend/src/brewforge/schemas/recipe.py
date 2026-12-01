@@ -234,6 +234,7 @@ class RecipeUpdate(BaseModel):
 
 
 class CreateBrewFromRecipeRequest(BaseModel):
+    brew_number: int | None = Field(default=None, ge=1, le=999999)
     name: str | None = None
     target_volume_l: float | None = Field(default=None, ge=1.0, le=5000.0)
     equipment_id: int | None = None

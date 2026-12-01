@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Plus, Printer, Search, Star, Trash2 } from "lucide-react";
+import { ApiError } from "../api/client";
 import {
   useBrews,
   useCreateBrew,
@@ -43,7 +44,9 @@ export function BrewsPage() {
   const createBrew = useCreateBrew();
   const deleteBrew = useDeleteBrew();
 
+  const [createError, setCreateError] = useState<string | null>(null);
   const [form, setForm] = useState({
+    brew_number: "",
     name: "",
     style: "",
     equipment_id: "",
@@ -57,20 +60,30 @@ export function BrewsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
-    const created = await createBrew.mutateAsync({
-      name: form.name.trim(),
-      style: form.style.trim(),
-      equipment_id: form.equipment_id ? Number(form.equipment_id) : null,
-      water_profile_id: form.water_profile_id ? Number(form.water_profile_id) : null,
-      target_volume_l: Number(form.target_volume_l) || 20,
-      target_og_plato: Number(form.target_og_plato) || 12.5,
-      target_ibu: Number(form.target_ibu) || 28,
-      brewed_at: form.planned_date
-        ? new Date(`${form.planned_date}T09:00:00`).toISOString()
-        : null,
-    });
-    setCreateOpen(false);
-    navigate(`/sude/${created.id}`);
+    setCreateError(null);
+    try {
+      const created = await createBrew.mutateAsync({
+        brew_number: form.brew_number.trim() ? Number(form.brew_number) : null,
+        name: form.name.trim(),
+        style: form.style.trim(),
+        equipment_id: form.equipment_id ? Number(form.equipment_id) : null,
+        water_profile_id: form.water_profile_id ? Number(form.water_profile_id) : null,
+        target_volume_l: Number(form.target_volume_l) || 20,
+        target_og_plato: Number(form.target_og_plato) || 12.5,
+        target_ibu: Number(form.target_ibu) || 28,
+        brewed_at: form.planned_date
+          ? new Date(`${form.planned_date}T09:00:00`).toISOString()
+          : null,
+      });
+      setCreateOpen(false);
+      navigate(`/sude/${created.id}`);
+    } catch (err) {
+      setCreateError(
+        err instanceof ApiError
+          ? err.detail
+          : tr("Sud konnte nicht angelegt werden.", "Could not create brew.")
+      );
+    }
   };
 
   return (
@@ -344,16 +357,35 @@ export function BrewsPage() {
               </Select>
             </Field>
           </div>
-          <Field
-            label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
-            hint={tr("Wird automatisch im Braukalender eingetragen", "Automatically added to the brew calendar")}
-          >
-            <Input
-              type="date"
-              value={form.planned_date}
-              onChange={(e) => setForm({ ...form, planned_date: e.target.value })}
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
+              hint={tr("Wird automatisch im Braukalender eingetragen", "Automatically added to the brew calendar")}
+            >
+              <Input
+                type="date"
+                value={form.planned_date}
+                onChange={(e) => setForm({ ...form, planned_date: e.target.value })}
+              />
+            </Field>
+            <Field
+              label={tr("Sudnummer (optional)", "Brew Number (optional)")}
+              hint={tr("Leer = automatisch · z. B. für historische Sude", "Blank = auto · e.g. for historical brews")}
+            >
+              <Input
+                type="number"
+                min={1}
+                placeholder={tr("Automatisch", "Automatic")}
+                value={form.brew_number}
+                onChange={(e) => setForm({ ...form, brew_number: e.target.value })}
+              />
+            </Field>
+          </div>
+          {createError && (
+            <div className="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+              {createError}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               {dict.common.cancel}

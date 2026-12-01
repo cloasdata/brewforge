@@ -902,3 +902,30 @@ async def test_fermentation_maturation_calendar_yeast_details_and_profile_syntax
     assert ("Hefe", "Klassische Banane & Nelke") in attr_pairs
     assert "GEHEIM" not in str(pub)
     assert "Starter 1,5 L" not in str(pub)
+
+    # 6. Manual brew_number override works for backfilling historical brews & rejects duplicates with 409
+    hist_brew = (
+        await client.post(
+            "/api/brews",
+            json={"name": "Historisches Märzen 2022", "brew_number": 42},
+        )
+    ).json()
+    assert hist_brew["brew_number"] == 42
+    assert hist_brew["bottle_lot_code"].startswith("BF-42-")
+
+    dup_create = await client.post(
+        f"/api/recipes/{recipe['id']}/create-brew",
+        json={"brew_number": 42},
+    )
+    assert dup_create.status_code == 409
+
+    renamed_num = (
+        await client.patch(f"/api/brews/{hist_brew['id']}", json={"brew_number": 7})
+    ).json()
+    assert renamed_num["brew_number"] == 7
+
+    dup_patch = await client.patch(
+        f"/api/brews/{hist_brew['id']}",
+        json={"brew_number": brew["brew_number"]},
+    )
+    assert dup_patch.status_code == 409

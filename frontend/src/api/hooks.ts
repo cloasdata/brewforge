@@ -269,6 +269,7 @@ export const useCreateBrewFromRecipe = () => {
     }: {
       recipeId: number;
       payload: {
+        brew_number?: number | null;
         name?: string;
         target_volume_l?: number;
         equipment_id?: number | null;

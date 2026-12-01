@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { ApiError } from "../api/client";
 import { useBrew, usePromoteBrewToRecipe, useUpdateBrew } from "../api/hooks";
 import type { BrewDetail, BrewStatus } from "../api/types";
 import { useAuth } from "../context/AuthContext";
@@ -31,6 +32,7 @@ type WorkspaceTab = "brautag" | "rezept" | "details" | "maischplan" | "wasser" |
 
 function serializeBrewPayload(d: BrewDetail) {
   return {
+    brew_number: d.brew_number,
     name: d.name,
     style: d.style,
     label_image_url: d.label_image_url,
@@ -112,6 +114,7 @@ export function BrewDetailPage() {
   const [tab, setTab] = useState<WorkspaceTab>("brautag");
   const [draft, setDraft] = useState<BrewDetail | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [includeQrUnlock, setIncludeQrUnlock] = useState(false);
@@ -155,17 +158,21 @@ export function BrewDetailPage() {
   const handlePatch = (patch: Partial<BrewDetail>) => {
     const next = { ...draft, ...patch };
     setDraft(next);
+    setSaveError(null);
     setSaveState("saving");
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(async () => {
       try {
         const updated = await updateBrew.mutateAsync(serializeBrewPayload(next));
         setDraft((cur) =>
-          cur ? { ...cur, calculations: updated.calculations } : updated
+          cur ? { ...cur, brew_number: updated.brew_number, calculations: updated.calculations } : updated
         );
         setSaveState("saved");
-      } catch {
+      } catch (err) {
         setSaveState("idle");
+        if (err instanceof ApiError) {
+          setSaveError(err.detail);
+        }
       }
     }, 420);
   };
@@ -183,9 +190,28 @@ export function BrewDetailPage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <span className="rounded-lg bg-amber-100 dark:bg-amber-950/70 px-2.5 py-1 text-xs font-bold text-amber-900 dark:text-amber-300">
-            {tr("Sud", "Brew")} #{draft.brew_number}
-          </span>
+          <label
+            title={tr(
+              "Sudnummer (manuell überschreibbar, z. B. für historische Sude)",
+              "Brew number (manually editable, e.g. for historical brews)"
+            )}
+            className="inline-flex items-center gap-1 rounded-lg bg-amber-100 dark:bg-amber-950/70 px-2 py-1 text-xs font-bold text-amber-900 dark:text-amber-300"
+          >
+            <span>{tr("Sud", "Brew")} #</span>
+            <input
+              type="number"
+              min={1}
+              max={999999}
+              value={draft.brew_number}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isInteger(n) && n >= 1) {
+                  handlePatch({ brew_number: n });
+                }
+              }}
+              className="w-14 rounded bg-white/80 dark:bg-stone-900/70 px-1.5 py-0.5 text-xs font-bold tabular-nums text-amber-950 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
+            />
+          </label>
           <Input
             value={draft.name}
             onChange={(e) => handlePatch({ name: e.target.value })}
@@ -263,6 +289,12 @@ export function BrewDetailPage() {
           </Link>
         </div>
       </div>
+
+      {saveError && (
+        <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-4 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200">
+          {saveError}
+        </div>
+      )}
 
       {/* Persistent Live KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3.5 shadow-xs">

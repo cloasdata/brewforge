@@ -51,6 +51,7 @@ class FermentationEntryRead(BaseModel):
 
 class BrewCreate(BaseModel):
     recipe_id: int | None = None
+    brew_number: int | None = Field(default=None, ge=1, le=999999)
     name: str = Field(min_length=1, max_length=160)
     style: str = ""
     equipment_id: int | None = None
@@ -76,6 +77,7 @@ class BrewCreate(BaseModel):
 
 
 class BrewUpdate(BaseModel):
+    brew_number: int | None = Field(default=None, ge=1, le=999999)
     name: str | None = Field(default=None, min_length=1, max_length=160)
     style: str | None = None
     label_image_url: str | None = None
