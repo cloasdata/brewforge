@@ -96,9 +96,11 @@ def load_fallback_logo(static_dir: Path | None = None) -> tuple[bytes, str] | No
     if settings.static_dir:
         candidates.append(Path(settings.static_dir) / "brewforge-logo.jpg")
     # Local development fallback relative to backend/src/brewforge/services/og_preview.py
-    repo_root = Path(__file__).resolve().parents[4]
-    candidates.append(repo_root / "frontend" / "public" / "brewforge-logo.jpg")
-    candidates.append(repo_root / "frontend" / "dist" / "brewforge-logo.jpg")
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 4:
+        repo_root = parents[4]
+        candidates.append(repo_root / "frontend" / "public" / "brewforge-logo.jpg")
+        candidates.append(repo_root / "frontend" / "dist" / "brewforge-logo.jpg")
 
     for path in candidates:
         if path.is_file():

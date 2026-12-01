@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any, ClassVar
 
-from litestar import Controller, Request, Response, get, post
+from litestar import Controller, HttpMethod, Request, Response, get, post, route
 from litestar.exceptions import (
     ClientException,
     NotFoundException,
@@ -123,7 +123,7 @@ class PublicController(Controller):
             upcoming_brews=upcoming_brews,
         )
 
-    @get("/landing/og-image")
+    @route("/landing/og-image", http_method=[HttpMethod.GET, HttpMethod.HEAD])
     async def get_landing_og_image(self, session: AsyncSession) -> Response[bytes]:
         """Serve a real raster image (JPEG/PNG/WebP) for WhatsApp / Open Graph landing previews."""
         app_settings = await get_or_create_app_settings(session)
@@ -152,7 +152,7 @@ class PublicController(Controller):
             headers={"Cache-Control": "public, max-age=3600"},
         )
 
-    @get("/brews/{public_token:str}/og-image")
+    @route("/brews/{public_token:str}/og-image", http_method=[HttpMethod.GET, HttpMethod.HEAD])
     async def get_public_beer_og_image(
         self,
         session: AsyncSession,

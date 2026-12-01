@@ -73,17 +73,11 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
     root = static_dir.resolve()
     index_html = root / "index.html"
 
-    @route(
-        ["/", "/{path:path}"],
-        http_method=[HttpMethod.GET, HttpMethod.HEAD],
-        include_in_schema=False,
-    )
-    async def serve_spa(
+    async def _serve_spa_impl(
         request: Request[Any, Any, Any],
         session: AsyncSession,
-        path: str = "",
+        clean_path: str,
     ) -> File | Response[str]:
-        clean_path = path.lstrip("/")
         if clean_path == "api" or clean_path.startswith(("api/", "mcp", "schema")):
             raise NotFoundException(detail="Ressource nicht gefunden.")
         if clean_path:
@@ -103,8 +97,11 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
                 rendered = inject_og_tags(index_html.read_text(encoding="utf-8"), meta)
                 return Response(
                     content=rendered,
-                    media_type="text/html; charset=utf-8",
-                    headers={"Cache-Control": "no-cache"},
+                    media_type="text/html",
+                    headers={
+                        "Content-Disposition": "inline",
+                        "Cache-Control": "no-cache",
+                    },
                 )
 
         return File(
@@ -113,7 +110,30 @@ def _build_spa_handlers(static_dir: Path) -> list[Any]:
             content_disposition_type="inline",
         )
 
-    return [serve_spa]
+    @route(
+        "/",
+        http_method=[HttpMethod.GET, HttpMethod.HEAD],
+        include_in_schema=False,
+    )
+    async def serve_spa_root(
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+    ) -> File | Response[str]:
+        return await _serve_spa_impl(request, session, "")
+
+    @route(
+        "/{path:path}",
+        http_method=[HttpMethod.GET, HttpMethod.HEAD],
+        include_in_schema=False,
+    )
+    async def serve_spa_path(
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+        path: str,
+    ) -> File | Response[str]:
+        return await _serve_spa_impl(request, session, path.lstrip("/"))
+
+    return [serve_spa_root, serve_spa_path]
 
 
 def create_app(

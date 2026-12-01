@@ -710,17 +710,27 @@ async def test_whatsapp_open_graph_previews_and_og_images(tmp_path: Path) -> Non
     )
     async with AsyncTestClient(app=app) as og_client:
         # 1. Landing page HTML contains dynamic brewery OG title, description & absolute og:image
+        landing_head = await og_client.head("/")
+        assert landing_head.status_code == 200
+        assert landing_head.headers["content-type"].lower().startswith("text/html")
+        assert landing_head.headers.get("content-disposition", "").lower() == "inline"
+
         landing_html = await og_client.get(
             "/",
             headers={"x-forwarded-proto": "https", "x-forwarded-host": "brew.example.de"},
         )
         assert landing_html.status_code == 200
+        assert landing_html.headers["content-type"].lower().startswith("text/html")
+        assert landing_html.headers.get("content-disposition", "").lower() == "inline"
         body = landing_html.text
         assert 'property="og:title"' in body
         assert "BrewForge Hausbrauerei" in body
         assert 'property="og:image" content="https://brew.example.de/api/public/landing/og-image"' in body
 
-        # Landing OG image returns real JPEG bytes (fallback BrewForge logo)
+        # Landing OG image returns real JPEG bytes (fallback BrewForge logo) on GET & HEAD
+        landing_img_head = await og_client.head("/api/public/landing/og-image")
+        assert landing_img_head.status_code == 200
+        assert landing_img_head.headers["content-type"].startswith("image/")
         landing_img = await og_client.get("/api/public/landing/og-image")
         assert landing_img.status_code == 200
         assert landing_img.headers["content-type"].startswith("image/")
