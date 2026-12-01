@@ -36,6 +36,8 @@ class Recipe(TimestampMixin, Base):
     )
     # 0-100%: share of secondary water (or RO/distilled 0 mg/L water when secondary_water_profile_id is None)
     water_blend_ratio_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # Optional brewer-authored water description shown on the Beer Profile
+    water_description: Mapped[str] = mapped_column(String(240), nullable=False, default="")
 
     # Core recipe parameters & calculation modes
     target_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)

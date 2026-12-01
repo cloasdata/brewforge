@@ -626,6 +626,7 @@ async def test_equipment_sync_carbonation_water_blend_brew_date_and_onetime_numb
                 "target_co2_g_l": 5.6,
                 "priming_agent": "speise",
                 "water_blend_ratio_pct": 50.0,
+                "water_description": "Weiches Quellwasser, mit Osmosewasser verschnitten",
             },
         )
     ).json()
@@ -667,6 +668,12 @@ async def test_equipment_sync_carbonation_water_blend_brew_date_and_onetime_numb
     assert planned_brew["brew_number"] == 42
     assert planned_brew["priming_agent"] == "speise"
     assert planned_brew["water_blend_ratio_pct"] == 50.0
+    assert planned_brew["water_description"] == "Weiches Quellwasser, mit Osmosewasser verschnitten"
+
+    pub_profile = (await client.get(f"/api/public/brews/{planned_brew['public_token']}")).json()
+    assert pub_profile["water_balance_label"] is None
+    assert pub_profile["water_description"] == "Weiches Quellwasser, mit Osmosewasser verschnitten"
+    assert pub_profile["target_co2_g_l"] == 5.6
 
     cal = (await client.get("/api/calendar")).json()
     assert any(

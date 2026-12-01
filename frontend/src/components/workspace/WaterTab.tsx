@@ -190,6 +190,65 @@ export function WaterTab<T extends BrewableEntity>({ draft, onChange }: Props<T>
         </div>
       </Card>
 
+      {/* Brewer's Custom Water Description for Beer Profile */}
+      <Card>
+        <CardHeader
+          title={tr("Wasserbeschreibung für den Bier-Steckbrief", "Water Description for Beer Profile")}
+          subtitle={tr(
+            "Beschreibe dein Brauwasser in eigenen Worten für den Steckbrief – das technische SO₄:Cl-Profil wird dort nicht automatisch übernommen",
+            "Describe your brewing water in your own words for the Beer Profile — the technical SO₄:Cl label is not copied automatically"
+          )}
+        />
+        <div className="p-5 space-y-3">
+          <Field
+            label={tr("Eigene Wasserbeschreibung (optional)", "Custom Water Description (optional)")}
+            hint={tr(
+              "Leer lassen, wenn kein Wasserhinweis im Steckbrief erscheinen soll",
+              "Leave blank to omit water info on the Beer Profile"
+            )}
+          >
+            <Input
+              maxLength={240}
+              placeholder={tr(
+                "z. B. Weiches, fein mineralisiertes Brauwasser oder Osmose-Verschnitt aus regionalem Quellwasser…",
+                "e.g. Soft, lightly mineralized brewing water or RO-blended local spring water…"
+              )}
+              value={draft.water_description ?? ""}
+              onChange={(e) =>
+                onChange({ water_description: e.target.value } as Partial<T>)
+              }
+            />
+          </Field>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-stone-400 mr-1">{tr("Vorschläge:", "Suggestions:")}</span>
+            {[
+              tr("Weiches, fein aufbereitetes Brauwasser", "Soft, gently adjusted brewing water"),
+              tr(
+                "Mineralisch-ausgewogenes Brauwasser",
+                "Balanced mineral brewing water"
+              ),
+              tr(
+                "Mit Osmosewasser weich verschnittenes Brauwasser",
+                "Soft RO-blended brewing water"
+              ),
+              tr(
+                "Regionales Quell- & Leitungswasser",
+                "Regional spring & tap water"
+              ),
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => onChange({ water_description: preset } as Partial<T>)}
+                className="rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-2.5 py-0.5 text-stone-600 dark:text-stone-300 hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer"
+              >
+                + {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
       {wc && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <KpiTile

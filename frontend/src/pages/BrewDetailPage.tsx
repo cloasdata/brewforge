@@ -46,6 +46,7 @@ function serializeBrewPayload(d: BrewDetail) {
     water_profile_id: d.water_profile_id,
     secondary_water_profile_id: d.secondary_water_profile_id,
     water_blend_ratio_pct: d.water_blend_ratio_pct,
+    water_description: d.water_description,
     target_volume_l: d.target_volume_l,
     og_mode: d.og_mode,
     target_og_plato: d.target_og_plato,
@@ -333,9 +334,9 @@ export function BrewDetailPage() {
           [
             ["brautag", tr("Brautag Live", "Brew Day Live")],
             ["rezept", tr("Rezept & Zutaten", "Recipe & Ingredients")],
-            ["details", tr("Details, Kosten & QR", "Details, Costs & QR")],
             ["maischplan", tr("Maischplan & Wasser", "Mash Plan & Water")],
             ["wasser", tr("Wasseraufbereitung", "Water Chemistry")],
+            ["details", tr("Details, Kosten & QR", "Details, Costs & QR")],
             ["gaerung", tr("Gärverlauf & Abfüllung", "Fermentation & Packaging")],
             ["review", `${tr("Review", "Review")} (${calc.review.score})`],
           ] as Array<[WorkspaceTab, string]>

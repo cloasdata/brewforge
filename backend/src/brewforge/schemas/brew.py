@@ -57,6 +57,7 @@ class BrewCreate(BaseModel):
     water_profile_id: int | None = None
     secondary_water_profile_id: int | None = None
     water_blend_ratio_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    water_description: str = Field(default="", max_length=240)
     target_volume_l: float = Field(default=20.0, ge=1.0, le=5000.0)
     og_mode: OgMode = "target_og"
     target_og_plato: float = Field(default=12.5, ge=1.0, le=40.0)
@@ -87,6 +88,7 @@ class BrewUpdate(BaseModel):
     water_profile_id: int | None = None
     secondary_water_profile_id: int | None = None
     water_blend_ratio_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    water_description: str | None = Field(default=None, max_length=240)
 
     target_volume_l: float | None = Field(default=None, ge=1.0, le=5000.0)
     og_mode: OgMode | None = None
@@ -195,6 +197,7 @@ class BrewDetailRead(BaseModel):
     water_profile_id: int | None
     secondary_water_profile_id: int | None = None
     water_blend_ratio_pct: float = 0.0
+    water_description: str = ""
 
     target_volume_l: float
     og_mode: OgMode
@@ -280,6 +283,7 @@ class PublicBeerProfileRead(BaseModel):
     target_co2_g_l: float
     aroma_tags: list[str]
     water_balance_label: str | None = None
+    water_description: str = ""
     tasting_notes: str
     serving_temp_label: str
     rating_count: int = 0

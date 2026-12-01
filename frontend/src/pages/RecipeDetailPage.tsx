@@ -46,6 +46,7 @@ function serializeRecipePayload(d: RecipeDetail) {
     water_profile_id: d.water_profile_id,
     secondary_water_profile_id: d.secondary_water_profile_id,
     water_blend_ratio_pct: d.water_blend_ratio_pct,
+    water_description: d.water_description,
     target_volume_l: d.target_volume_l,
     og_mode: d.og_mode,
     target_og_plato: d.target_og_plato,
@@ -345,9 +346,9 @@ export function RecipeDetailPage() {
         {(
           [
             ["rezept", tr("Rezept & Zutaten", "Recipe & Ingredients")],
-            ["details", tr("Details & Kosten", "Details & Costs")],
             ["maischplan", tr("Maischplan & Wasser", "Mash Plan & Water")],
             ["wasser", tr("Wasseraufbereitung", "Water Chemistry")],
+            ["details", tr("Details & Kosten", "Details & Costs")],
             ["review", `${tr("Brautechnisches Review", "Brewing Review")} (${calc.review.score})`],
             ["sude", `${tr("Gebraute Sude", "Brewed Batches")} (${draft.brews.length})`],
           ] as Array<[TabKey, string]>

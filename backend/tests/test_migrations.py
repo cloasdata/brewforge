@@ -209,6 +209,7 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert rec.name == "Mein Haus-Pils"
             assert rec.priming_agent == "haushaltszucker"
             assert rec.water_blend_ratio_pct == 0.0
+            assert rec.water_description == ""
             assert len(rec.malts) == 1 and rec.malts[0].mash_step_index is None
             assert len(rec.mash_steps) == 2 and rec.mash_steps[0].decoction_form == "dickmaische"
             calc = compute_calculations(rec)
@@ -222,5 +223,6 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert brew.bottle_lot_code.startswith("BF-07-")
             assert len(brew.rating_qr_key) >= 6
             assert brew.water_blend_ratio_pct == 0.0
+            assert brew.water_description == ""
     finally:
         await dm.dispose()

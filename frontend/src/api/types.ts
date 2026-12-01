@@ -72,6 +72,7 @@ export interface PublicBeerProfile {
   target_co2_g_l: number;
   aroma_tags: string[];
   water_balance_label: string | null;
+  water_description: string;
   tasting_notes: string;
   serving_temp_label: string;
   rating_count: number;
@@ -779,6 +780,7 @@ export interface BrewableEntity {
   water_profile_id: number | null;
   secondary_water_profile_id: number | null;
   water_blend_ratio_pct: number;
+  water_description: string;
 
   target_volume_l: number;
   og_mode: OgMode;

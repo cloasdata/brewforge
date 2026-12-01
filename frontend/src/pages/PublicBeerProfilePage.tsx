@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import {
   Beer,
   CheckCircle2,
+  Droplets,
   Flame,
   Languages,
   Lock,
@@ -273,22 +274,22 @@ export function PublicBeerProfilePage() {
             </div>
 
             {/* Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-4 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-3.5 text-center">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                   {tr("Alkohol", "Alcohol")}
                 </div>
-                <div className="mt-1 text-2xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
+                <div className="mt-1 text-xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
                   {formatNum(profile.abv_pct, 1)} %
                 </div>
                 <div className="text-[11px] text-stone-500">{tr("vol.", "ABV")}</div>
               </div>
 
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-4 text-center">
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-3.5 text-center">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                   {tr("Stammwürze", "Original Gravity")}
                 </div>
-                <div className="mt-1 text-2xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
+                <div className="mt-1 text-xl font-black text-stone-900 dark:text-stone-100 tabular-nums">
                   {formatNum(profile.og_plato, 1)} °P
                 </div>
                 <div className="text-[11px] text-stone-500">
@@ -296,25 +297,35 @@ export function PublicBeerProfilePage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-4 text-center">
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-3.5 text-center">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                   {tr("Bittere", "Bitterness")}
                 </div>
-                <div className="mt-1 text-2xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                <div className="mt-1 text-xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {formatNum(profile.total_ibu, 0)} IBU
                 </div>
                 <div className="text-[11px] text-stone-500">{bitter.label}</div>
               </div>
 
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-4 text-center">
+              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-3.5 text-center">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  {tr("Karbonisierung", "Carbonation")}
+                </div>
+                <div className="mt-1 text-xl font-black text-amber-800 dark:text-amber-300 tabular-nums">
+                  {formatNum(profile.target_co2_g_l, 1)} g/L
+                </div>
+                <div className="text-[11px] text-stone-500">{carbLabel}</div>
+              </div>
+
+              <div className="col-span-2 sm:col-span-1 rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/60 p-3.5 text-center">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                   {tr("Trinktemperatur", "Serving Temp")}
                 </div>
-                <div className="mt-1 text-xl font-black text-sky-800 dark:text-sky-400 flex items-center justify-center gap-1">
-                  <Thermometer className="h-5 w-5 text-sky-600" />
+                <div className="mt-1 text-lg font-black text-sky-800 dark:text-sky-400 flex items-center justify-center gap-1">
+                  <Thermometer className="h-4 w-4 text-sky-600 shrink-0" />
                   {profile.serving_temp_label}
                 </div>
-                <div className="text-[11px] text-stone-500">{carbLabel}</div>
+                <div className="text-[11px] text-stone-500">{tr("Empfohlen", "Recommended")}</div>
               </div>
             </div>
 
@@ -353,7 +364,7 @@ export function PublicBeerProfilePage() {
             </div>
 
             {/* Aromas */}
-            {(profile.aroma_tags.length > 0 || profile.water_balance_label) && (
+            {profile.aroma_tags.length > 0 && (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
                   <Sparkles className="h-3.5 w-3.5 text-amber-600" />
@@ -368,11 +379,19 @@ export function PublicBeerProfilePage() {
                       {tag}
                     </span>
                   ))}
-                  {profile.water_balance_label && (
-                    <span className="rounded-full border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/60 px-3.5 py-1 text-xs font-semibold text-sky-900 dark:text-sky-200">
-                      {profile.water_balance_label}
-                    </span>
-                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Optional Brewer-Authored Water Description */}
+            {profile.water_description?.trim() && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200/80 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/40 px-4 py-3 text-xs text-sky-950 dark:text-sky-100">
+                <Droplets className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold uppercase tracking-wider text-[10px] text-sky-700 dark:text-sky-300 block">
+                    {tr("Brauwasser", "Brewing Water")}
+                  </span>
+                  <span className="leading-relaxed">{profile.water_description.trim()}</span>
                 </div>
               </div>
             )}

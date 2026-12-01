@@ -148,6 +148,7 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
         [
             ("secondary_water_profile_id", "INTEGER"),
             ("water_blend_ratio_pct", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("water_description", "VARCHAR(240) NOT NULL DEFAULT ''"),
             ("priming_agent", "VARCHAR(40) NOT NULL DEFAULT 'haushaltszucker'"),
             ("carbonation_temp_c", "FLOAT NOT NULL DEFAULT 20.0"),
         ],
@@ -168,6 +169,7 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("rating_challenge_answer", "VARCHAR(120) NOT NULL DEFAULT ''"),
             ("secondary_water_profile_id", "INTEGER"),
             ("water_blend_ratio_pct", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("water_description", "VARCHAR(240) NOT NULL DEFAULT ''"),
         ],
     )
 

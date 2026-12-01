@@ -65,6 +65,7 @@ class Brew(TimestampMixin, Base):
         Integer, ForeignKey("water_profiles.id", ondelete="SET NULL"), nullable=True
     )
     water_blend_ratio_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    water_description: Mapped[str] = mapped_column(String(240), nullable=False, default="")
 
     # Brew target parameters (copied from recipe & equipment on creation, customizable per brew)
     target_volume_l: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
