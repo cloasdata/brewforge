@@ -332,7 +332,13 @@ export function FermentationTab({ draft, onChange }: Props) {
                 <option value="1">{tr("★☆☆☆☆ (1 – Fehlgeschlagen)", "★☆☆☆☆ (1 – Flawed)")}</option>
               </Select>
             </Field>
-            <Field label={tr("Verkostungsnotizen", "Tasting Notes")}>
+            <Field
+              label={tr("Verkostungsnotizen (Steckbrief)", "Tasting Notes (Beer Profile)")}
+              hint={tr(
+                "Erscheint direkt auf dem Bier-Steckbrief (unterstützt zusätzlich [[Titel: Wert]])",
+                "Shown directly on the Beer Profile (also supports [[Label: Value]])"
+              )}
+            >
               <Input
                 value={draft.tasting_notes}
                 placeholder={tr("Schaum, Aroma, Bittere, Trinkfluss…", "Head, aroma, bitterness, drinkability…")}

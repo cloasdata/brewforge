@@ -67,6 +67,10 @@ function serializeRecipePayload(d: RecipeDetail) {
     target_co2_g_l: d.target_co2_g_l,
     priming_agent: d.priming_agent,
     carbonation_temp_c: d.carbonation_temp_c,
+    fermentation_days: d.fermentation_days,
+    fermentation_temp_c: d.fermentation_temp_c,
+    maturation_days: d.maturation_days,
+    maturation_temp_c: d.maturation_temp_c,
     grain_temp_c: d.grain_temp_c,
     mash_in_target_temp_c: d.mash_in_target_temp_c,
     malts: d.malts.map(({ id: _id, ...rest }) => rest),
@@ -498,7 +502,10 @@ export function RecipeDetailPage() {
           </div>
           <Field
             label={tr("Geplanter Brautermin (optional)", "Planned Brew Date (optional)")}
-            hint={tr("Erscheint automatisch im Braukalender", "Appears automatically in the brew calendar")}
+            hint={tr(
+              "Brautag, geplante Abfüllung & Trinkreife erscheinen automatisch im Braukalender",
+              "Brew day, planned bottling & ready date appear automatically in the brew calendar"
+            )}
           >
             <Input
               type="date"
@@ -506,6 +513,32 @@ export function RecipeDetailPage() {
               onChange={(e) => setBrewLaunch({ ...brewLaunch, planned_date: e.target.value })}
             />
           </Field>
+          {brewLaunch.planned_date && draft.calculations.fermentation_plan && (() => {
+            const fp = draft.calculations.fermentation_plan;
+            const start = new Date(`${brewLaunch.planned_date}T09:00:00`);
+            if (Number.isNaN(start.getTime())) return null;
+            const bottle = new Date(start);
+            bottle.setDate(bottle.getDate() + fp.effective_fermentation_days);
+            const ready = new Date(bottle);
+            ready.setDate(ready.getDate() + fp.effective_maturation_days);
+            return (
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 px-3.5 py-2.5 text-xs space-y-1 text-sky-950 dark:text-sky-100">
+                <div className="font-semibold">
+                  {tr("Automatische Kalender-Termine:", "Projected Calendar Milestones:")}
+                </div>
+                <div>
+                  • {tr("Geplante Abfüllung:", "Planned Bottling:")}{" "}
+                  <strong>{formatDate(bottle.toISOString())}</strong> ({fp.effective_fermentation_days}{" "}
+                  {tr("Tage", "days")} @ {formatNum(fp.effective_fermentation_temp_c, 1)} °C)
+                </div>
+                <div>
+                  • {tr("Voraussichtlich trinkreif:", "Expected Ready:")}{" "}
+                  <strong>{formatDate(ready.toISOString())}</strong> (+{fp.effective_maturation_days}{" "}
+                  {tr("Tage", "days")} @ {formatNum(fp.effective_maturation_temp_c, 1)} °C)
+                </div>
+              </div>
+            );
+          })()}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setBrewModalOpen(false)}>
               {dict.common.cancel}

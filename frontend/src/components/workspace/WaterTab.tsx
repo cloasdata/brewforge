@@ -8,7 +8,7 @@ import type {
 } from "../../api/types";
 import { useI18n } from "../../context/I18nContext";
 import { formatNum } from "../../utils/brewing";
-import { Button, Card, CardHeader, Field, Input, KpiTile, Select } from "../ui/primitives";
+import { Button, Card, CardHeader, Field, Input, KpiTile, ProfileFieldBadge, Select } from "../ui/primitives";
 
 interface Props<T extends BrewableEntity> {
   draft: T;
@@ -198,6 +198,7 @@ export function WaterTab<T extends BrewableEntity>({ draft, onChange }: Props<T>
             "Beschreibe dein Brauwasser in eigenen Worten für den Steckbrief – das technische SO₄:Cl-Profil wird dort nicht automatisch übernommen",
             "Describe your brewing water in your own words for the Beer Profile — the technical SO₄:Cl label is not copied automatically"
           )}
+          action={<ProfileFieldBadge label={tr("Steckbrief", "Profile")} />}
         />
         <div className="p-5 space-y-3">
           <Field

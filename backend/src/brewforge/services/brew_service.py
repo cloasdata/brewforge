@@ -150,6 +150,10 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
         energy_cost=eq.energy_cost_per_brew if eq else 4.5,
         target_co2_g_l=payload.target_co2_g_l,
         priming_agent=payload.priming_agent,
+        fermentation_days=payload.fermentation_days,
+        fermentation_temp_c=payload.fermentation_temp_c,
+        maturation_days=payload.maturation_days,
+        maturation_temp_c=payload.maturation_temp_c,
         brewed_at=payload.brewed_at,
         notes=payload.notes,
         mash_steps=[
@@ -247,6 +251,7 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
                 units_per_20l=y.units_per_20l,
                 use_ratio_dosage=y.use_ratio_dosage,
                 price_per_unit=y.price_per_unit,
+                aroma_profile=y.aroma_profile,
                 notes=y.notes,
             )
             for y in payload.yeasts
@@ -353,6 +358,10 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
         target_co2_g_l=brew.target_co2_g_l,
         priming_agent=brew.priming_agent,
         carbonation_temp_c=brew.bottling_temp_c,
+        fermentation_days=brew.fermentation_days,
+        fermentation_temp_c=brew.fermentation_temp_c,
+        maturation_days=brew.maturation_days,
+        maturation_temp_c=brew.maturation_temp_c,
         grain_temp_c=brew.grain_temp_c,
         mash_in_target_temp_c=brew.mash_in_target_temp_c,
         malts=[
@@ -408,6 +417,7 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
                 units_per_20l=y.units_per_20l,
                 use_ratio_dosage=y.use_ratio_dosage,
                 price_per_unit=y.price_per_unit,
+                aroma_profile=y.aroma_profile,
                 notes=y.notes,
             )
             for y in brew.yeasts

@@ -9,6 +9,7 @@ from brewforge.schemas.calculations import (
     CarbonationSchema,
     CostBreakdownSchema,
     EnergyEstimateSchema,
+    FermentationPlanSchema,
     FermentationPointSchema,
     HopCalculationItem,
     MaltCalculationItem,
@@ -715,6 +716,44 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         cost_per_liter_eur=round(total_cost / bottling_vol, 2) if bottling_vol > 0 else 0.0,
     )
 
+    # 9b. Fermentation & maturation guideline (from primary yeast + expected/actual ABV)
+    primary_yeast = entity.yeasts[0] if entity.yeasts else None
+    inv_yeast = getattr(primary_yeast, "yeast", None) if primary_yeast is not None else None
+    ferm_abv = actual_abv if actual_abv is not None else expected_abv
+    fm_guide = bm.estimate_fermentation_maturation_schedule(
+        yeast_type=primary_yeast.yeast_type if primary_yeast is not None else None,
+        abv_pct=ferm_abv,
+        yeast_temp_min_c=inv_yeast.temp_min_c if inv_yeast is not None else None,
+        yeast_temp_max_c=inv_yeast.temp_max_c if inv_yeast is not None else None,
+    )
+    fermentation_plan = FermentationPlanSchema(
+        yeast_category=fm_guide.yeast_category,  # type: ignore[arg-type]
+        recommended_fermentation_days=fm_guide.fermentation_days,
+        recommended_fermentation_temp_c=fm_guide.fermentation_temp_c,
+        recommended_maturation_days=fm_guide.maturation_days,
+        recommended_maturation_temp_c=fm_guide.maturation_temp_c,
+        effective_fermentation_days=(
+            entity.fermentation_days
+            if entity.fermentation_days is not None
+            else fm_guide.fermentation_days
+        ),
+        effective_fermentation_temp_c=(
+            round(float(entity.fermentation_temp_c), 1)
+            if entity.fermentation_temp_c is not None
+            else fm_guide.fermentation_temp_c
+        ),
+        effective_maturation_days=(
+            entity.maturation_days
+            if entity.maturation_days is not None
+            else fm_guide.maturation_days
+        ),
+        effective_maturation_temp_c=(
+            round(float(entity.maturation_temp_c), 1)
+            if entity.maturation_temp_c is not None
+            else fm_guide.maturation_temp_c
+        ),
+    )
+
     # 10. Automated brewing technical review
     review_res = run_brewing_review(
         og_mode=entity.og_mode,
@@ -820,6 +859,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         water_balance=water_balance,
         water_chemistry=water_chemistry,
         carbonation=carbonation,
+        fermentation_plan=fermentation_plan,
         energy=energy,
         costs=costs,
         fermentation_series=fermentation_series,

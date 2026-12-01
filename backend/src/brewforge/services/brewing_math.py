@@ -1265,3 +1265,76 @@ def calculate_brew_energy(
         measured_fuel_amount=round(measured_fuel_amount, 2) if measured_fuel_amount is not None else None,
         effective_cost_eur=round(eff_cost, 2),
     )
+
+
+# ---------------------------------------------------------------------------
+# Fermentation & Maturation Guideline Estimator (derived from Yeast + ABV)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FermentationMaturationGuideline:
+    yeast_category: str  # lager | ale | wheat | kveik | sour
+    fermentation_days: int
+    fermentation_temp_c: float
+    maturation_days: int
+    maturation_temp_c: float
+
+
+def estimate_fermentation_maturation_schedule(
+    yeast_type: str | None,
+    abv_pct: float,
+    yeast_temp_min_c: float | None = None,
+    yeast_temp_max_c: float | None = None,
+) -> FermentationMaturationGuideline:
+    """Derive brewing-practice guideline durations & temperatures from yeast type and ABV."""
+    yt = (yeast_type or "").strip().lower()
+    abv = max(0.0, float(abv_pct))
+
+    if "unterg" in yt or "lager" in yt:
+        cat = "lager"
+        default_ferm_temp = 10.0
+        ferm_days = 14 + (3 if abv >= 6.0 else 0) + (4 if abv >= 7.5 else 0)
+        mat_days = 28 + (14 if abv >= 6.0 else 0) + (14 if abv >= 7.5 else 0)
+        mat_temp = 2.0
+    elif "kveik" in yt:
+        cat = "kveik"
+        default_ferm_temp = 32.0
+        ferm_days = 5 + (2 if abv >= 7.0 else 0)
+        mat_days = 10 + (7 if abv >= 7.0 else 0)
+        mat_temp = 8.0
+    elif "weizen" in yt or "wheat" in yt:
+        cat = "wheat"
+        default_ferm_temp = 20.0
+        ferm_days = 8 + (3 if abv >= 6.0 else 0)
+        mat_days = 10 + (7 if abv >= 6.0 else 0)
+        mat_temp = 8.0
+    elif "sauer" in yt or "brett" in yt or "spontan" in yt or "sour" in yt:
+        cat = "sour"
+        default_ferm_temp = 20.0
+        ferm_days = 28
+        mat_days = 90
+        mat_temp = 12.0
+    else:
+        cat = "ale"
+        default_ferm_temp = 19.0
+        ferm_days = 10 + (4 if abv >= 6.5 else 0) + (4 if abv >= 8.0 else 0)
+        mat_days = 14 + (14 if abv >= 6.0 else 0) + (14 if abv >= 7.5 else 0) + (14 if abv >= 9.0 else 0)
+        mat_temp = 10.0 if abv >= 7.5 else 8.0
+
+    if yeast_temp_min_c is not None and yeast_temp_max_c is not None and yeast_temp_max_c >= yeast_temp_min_c:
+        ferm_temp = round((yeast_temp_min_c + yeast_temp_max_c) / 2.0, 1)
+    elif yeast_temp_min_c is not None:
+        ferm_temp = round(float(yeast_temp_min_c), 1)
+    elif yeast_temp_max_c is not None:
+        ferm_temp = round(float(yeast_temp_max_c), 1)
+    else:
+        ferm_temp = default_ferm_temp
+
+    return FermentationMaturationGuideline(
+        yeast_category=cat,
+        fermentation_days=ferm_days,
+        fermentation_temp_c=ferm_temp,
+        maturation_days=mat_days,
+        maturation_temp_c=mat_temp,
+    )

@@ -20,6 +20,8 @@ import {
   Field,
   Input,
   Modal,
+  ProfileFieldBadge,
+  ProfileSyntaxHint,
   Select,
 } from "../components/ui/primitives";
 
@@ -34,7 +36,7 @@ function matchesStockFilter(stock: number, lowThreshold: number, filter: StockFi
 }
 
 export function IngredientsPage() {
-  const { dict, tr } = useI18n();
+  const { lang, dict, tr } = useI18n();
   const [tab, setTab] = useState<TabKey>("malts");
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
@@ -90,7 +92,15 @@ export function IngredientsPage() {
   const filteredYeasts = useMemo(
     () =>
       yeasts.filter((y) => {
-        if (q && !y.name.toLowerCase().includes(q) && !y.yeast_type.toLowerCase().includes(q)) return false;
+        if (
+          q &&
+          !y.name.toLowerCase().includes(q) &&
+          !y.yeast_type.toLowerCase().includes(q) &&
+          !(y.aroma_profile || "").toLowerCase().includes(q) &&
+          !(y.notes || "").toLowerCase().includes(q)
+        ) {
+          return false;
+        }
         if (supIdFilter !== null && y.supplier_id !== supIdFilter) return false;
         return matchesStockFilter(y.stock_units, 1.0, stockFilter);
       }),
@@ -154,6 +164,7 @@ export function IngredientsPage() {
         temp_min_c: 18,
         temp_max_c: 22,
         flocculation: "Mittel",
+        aroma_profile: "",
         stock_units: 2,
         price_per_unit: 4.5,
         supplier_id: null,
@@ -541,9 +552,16 @@ export function IngredientsPage() {
                   filteredYeasts.map((y) => (
                     <tr key={y.id} className="hover:bg-stone-50/60 dark:hover:bg-stone-800/40">
                       <td className="px-5 py-3 font-medium text-stone-900 dark:text-stone-100">
-                        {y.name}
+                        <div>{y.name}</div>
+                        {y.aroma_profile && (
+                          <div className="text-xs font-normal text-stone-500 dark:text-stone-400">
+                            {y.aroma_profile}
+                          </div>
+                        )}
                         {y.supplier_name && (
-                          <div className="text-xs text-stone-400">{y.supplier_name}</div>
+                          <div className="text-[11px] font-normal text-stone-400">
+                            {y.supplier_name}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-stone-600 dark:text-stone-300">
@@ -890,17 +908,19 @@ export function IngredientsPage() {
                   />
                 </Field>
               </div>
-              <Field
-                label={tr(
-                  "Aromanoten (erscheinen im Bier-Steckbrief)",
-                  "Aroma Notes (shown on the Beer Profile)"
-                )}
-              >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-stone-700 dark:text-stone-300">
+                    {tr("Aromanoten", "Aroma Notes")}
+                  </span>
+                  <ProfileFieldBadge label={tr("Steckbrief", "Profile")} />
+                </div>
                 <Input
                   value={String(form.aroma_notes ?? "")}
+                  placeholder={tr("z. B. Zitrus, Maracuja, Grapefruit", "e.g. Citrus, passion fruit, grapefruit")}
                   onChange={(e) => setForm({ ...form, aroma_notes: e.target.value })}
                 />
-              </Field>
+              </div>
             </>
           )}
 
@@ -995,6 +1015,53 @@ export function IngredientsPage() {
                   />
                 </Field>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label={tr("Sedimentation", "Flocculation")}>
+                  <Select
+                    value={String(form.flocculation ?? "Mittel")}
+                    onChange={(e) => setForm({ ...form, flocculation: e.target.value })}
+                  >
+                    <option value="Niedrig">{tr("Niedrig", "Low")}</option>
+                    <option value="Mittel">{tr("Mittel", "Medium")}</option>
+                    <option value="Hoch">{tr("Hoch", "High")}</option>
+                  </Select>
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field
+                    label={tr("Weitere Hefe-Details / Aromaprofil", "Yeast Details / Flavor Profile")}
+                    hint={tr(
+                      "z. B. Esterprofil, Alkoholtoleranz, Dosierung oder [[Hefe: Banane & Nelke]]",
+                      "e.g. Ester profile, alcohol tolerance, pitching rate, or [[Yeast: Banana & Clove]]"
+                    )}
+                  >
+                    <Input
+                      maxLength={240}
+                      value={String(form.aroma_profile ?? "")}
+                      placeholder={tr(
+                        "z. B. Neutral, sauber, Alkoholtoleranz 11 %, Dosierung 50–80 g/hL",
+                        "e.g. Clean, neutral, 11% ABV tolerance, 50–80 g/hL pitching rate"
+                      )}
+                      onChange={(e) => setForm({ ...form, aroma_profile: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              </div>
+              <Field label={tr("Notizen / Verarbeitungshinweise", "Notes / Pitching Instructions")}>
+                <textarea
+                  rows={2}
+                  value={String(form.notes ?? "")}
+                  placeholder={tr(
+                    "Rehydrierung, Starter, Lagerung… Optional [[Titel: Text]] für den Steckbrief",
+                    "Rehydration, starter, storage… Optional [[Label: Text]] for Beer Profile"
+                  )}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 p-2.5 text-sm text-stone-900 dark:text-stone-100 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                />
+                <ProfileSyntaxHint
+                  text={`${String(form.aroma_profile ?? "")} ${String(form.notes ?? "")}`}
+                  lang={lang}
+                />
+              </Field>
             </>
           )}
 

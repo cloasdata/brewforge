@@ -804,3 +804,101 @@ async def test_whatsapp_open_graph_previews_and_og_images(tmp_path: Path) -> Non
         assert beer_img.status_code == 200
         assert beer_img.headers["content-type"] == "image/png"
         assert beer_img.content.startswith(b"\x89PNG")
+
+
+async def test_fermentation_maturation_calendar_yeast_details_and_profile_syntax(
+    client: AsyncTestClient,
+) -> None:
+    """Verify recipe fermentation/maturation schedule -> brew -> calendar -> public profile + [[...]] syntax."""
+    # 1. Create a yeast with extra string details (aroma_profile + [[...]] syntax)
+    yeast = (
+        await client.post(
+            "/api/ingredients/yeasts",
+            json={
+                "name": "WLP300 Hefeweizen",
+                "yeast_type": "Weizen",
+                "yeast_form": "Flüssig",
+                "attenuation_pct": 75.0,
+                "temp_min_c": 18.0,
+                "temp_max_c": 22.0,
+                "aroma_profile": "Alkoholtoleranz 10 %, [[Hefe: Klassische Banane & Nelke]]",
+                "notes": "Starter 1,5 L empfohlen",
+            },
+        )
+    ).json()
+    assert yeast["aroma_profile"] == "Alkoholtoleranz 10 %, [[Hefe: Klassische Banane & Nelke]]"
+
+    # 2. Create a recipe with custom fermentation/maturation durations & temps + private note with [[...]]
+    recipe = (
+        await client.post(
+            "/api/recipes",
+            json={
+                "name": "Sommer-Weißbier",
+                "style": "Hefeweizen",
+                "target_volume_l": 20.0,
+                "fermentation_days": 9,
+                "fermentation_temp_c": 20.5,
+                "maturation_days": 14,
+                "maturation_temp_c": 7.5,
+                "notes": "GEHEIM: 50% Weizenmalz. [[Besonderheit: Offene Gärung im Bottich]]",
+            },
+        )
+    ).json()
+    assert recipe["fermentation_days"] == 9
+    assert recipe["fermentation_temp_c"] == 20.5
+    assert recipe["maturation_days"] == 14
+    assert recipe["maturation_temp_c"] == 7.5
+    assert recipe["calculations"]["fermentation_plan"]["effective_fermentation_days"] == 9
+    assert recipe["calculations"]["fermentation_plan"]["effective_maturation_days"] == 14
+
+    # Attach the yeast to the recipe
+    await client.patch(
+        f"/api/recipes/{recipe['id']}",
+        json={
+            "yeasts": [
+                {
+                    "yeast_id": yeast["id"],
+                    "name": yeast["name"],
+                    "yeast_type": yeast["yeast_type"],
+                    "yeast_form": yeast["yeast_form"],
+                    "attenuation_pct": yeast["attenuation_pct"],
+                    "units": 1.0,
+                    "units_per_20l": 1.0,
+                    "use_ratio_dosage": True,
+                    "price_per_unit": 8.5,
+                    "aroma_profile": yeast["aroma_profile"],
+                    "notes": yeast["notes"],
+                }
+            ]
+        },
+    )
+
+    # 3. Schedule a brew from the recipe -> inherits fermentation/maturation schedule & yeast details
+    brew = (
+        await client.post(
+            f"/api/recipes/{recipe['id']}/create-brew",
+            json={"brewed_at": "2026-07-01T09:00:00Z"},
+        )
+    ).json()
+    assert brew["fermentation_days"] == 9
+    assert brew["maturation_days"] == 14
+    assert brew["yeasts"][0]["aroma_profile"] == yeast["aroma_profile"]
+
+    # 4. Calendar automatically projects brew_day (2026-07-01), brew_bottling (2026-07-10), brew_ready (2026-07-24)
+    cal = (await client.get("/api/calendar")).json()
+    brew_items = {item["kind"]: item for item in cal["timeline"] if item["brew_id"] == brew["id"]}
+    assert brew_items["brew_day"]["date"] == "2026-07-01"
+    assert brew_items["brew_bottling"]["date"] == "2026-07-10"
+    assert brew_items["brew_ready"]["date"] == "2026-07-24"
+    assert "20.5 °C" in brew_items["brew_bottling"]["subtitle"]
+    assert "7.5 °C" in brew_items["brew_ready"]["subtitle"]
+
+    # 5. Public Beer Profile exposes planned dates & [[...]] highlights, NEVER private notes
+    pub = (await client.get(f"/api/public/brews/{brew['public_token']}")).json()
+    assert pub["planned_bottling_date"] == "2026-07-10"
+    assert pub["planned_ready_date"] == "2026-07-24"
+    attr_pairs = [(a["label"], a["value"]) for a in pub["profile_attributes"]]
+    assert ("Besonderheit", "Offene Gärung im Bottich") in attr_pairs
+    assert ("Hefe", "Klassische Banane & Nelke") in attr_pairs
+    assert "GEHEIM" not in str(pub)
+    assert "Starter 1,5 L" not in str(pub)

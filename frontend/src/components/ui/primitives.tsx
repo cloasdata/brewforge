@@ -1,7 +1,9 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { clsx } from "clsx";
+import { Sparkles } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 import { ebcToHex, isLightEbc } from "../../utils/brewing";
+import { extractProfileAttributes } from "../../utils/profileSyntax";
 
 export function cn(...inputs: Array<string | undefined | null | false>) {
   return twMerge(clsx(inputs));
@@ -224,6 +226,73 @@ export function Modal({
         </div>
         <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/** Visual indicator badge marking fields that appear on the public/printable Beer Profile. */
+export function ProfileFieldBadge({
+  label = "Steckbrief",
+  title,
+}: {
+  label?: string;
+  title?: string;
+}) {
+  return (
+    <span
+      title={title ?? "Erscheint auf dem Bier-Steckbrief"}
+      className="inline-flex items-center gap-1 rounded-full border border-amber-300/80 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 leading-none align-middle"
+    >
+      <Sparkles className="h-2.5 w-2.5 shrink-0" />
+      {label}
+    </span>
+  );
+}
+
+/** Inline hint + live preview of `[[Text]]` / `[[Label: Value]]` tags extracted for the Beer Profile. */
+export function ProfileSyntaxHint({
+  text,
+  lang = "de",
+}: {
+  text?: string | null;
+  lang?: "de" | "en";
+}) {
+  const attrs = extractProfileAttributes([text]);
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400">
+        <ProfileFieldBadge label={lang === "en" ? "Profile Syntax" : "Steckbrief-Syntax"} />
+        <span>
+          {lang === "en" ? (
+            <>
+              Wrap highlights in <code className="font-mono text-amber-700 dark:text-amber-300">[[Text]]</code> or{" "}
+              <code className="font-mono text-amber-700 dark:text-amber-300">[[Label: Value]]</code> to show them on the Beer Profile.
+            </>
+          ) : (
+            <>
+              Markiere besondere Angaben mit{" "}
+              <code className="font-mono text-amber-700 dark:text-amber-300">[[Text]]</code> oder{" "}
+              <code className="font-mono text-amber-700 dark:text-amber-300">[[Titel: Wert]]</code>, damit sie im Bier-Steckbrief erscheinen.
+            </>
+          )}
+        </span>
+      </div>
+      {attrs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+            {lang === "en" ? "On Beer Profile:" : "Im Steckbrief:"}
+          </span>
+          {attrs.map((a, idx) => (
+            <span
+              key={idx}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 px-2 py-0.5 text-[11px] text-amber-950 dark:text-amber-200"
+            >
+              {a.label && <strong className="font-bold">{a.label}:</strong>}
+              <span>{a.value}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

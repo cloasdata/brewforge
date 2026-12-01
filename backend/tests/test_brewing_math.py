@@ -364,3 +364,41 @@ def test_water_balance_cold_vs_hot_decoction_and_infusion_sparge_reduction() -> 
         + wb_combo.underlet_water_l
         + wb_combo.sparge_water_l
     ) == pytest.approx(wb_combo.total_water_l, abs=0.02)
+
+
+def test_fermentation_maturation_guideline_and_profile_syntax() -> None:
+    from brewforge.services.profile_syntax import extract_profile_attributes, strip_profile_syntax
+
+    # Lager vs strong Ale vs Kveik fermentation/maturation guidelines
+    lager = bm.estimate_fermentation_maturation_schedule("Untergärig", abv_pct=5.2, yeast_temp_min_c=9.0, yeast_temp_max_c=13.0)
+    assert lager.yeast_category == "lager"
+    assert lager.fermentation_temp_c == 11.0
+    assert lager.fermentation_days == 14
+    assert lager.maturation_days == 28
+    assert lager.maturation_temp_c == 2.0
+
+    strong_ale = bm.estimate_fermentation_maturation_schedule("Obergärig", abv_pct=8.2, yeast_temp_min_c=18.0, yeast_temp_max_c=22.0)
+    assert strong_ale.yeast_category == "ale"
+    assert strong_ale.fermentation_temp_c == 20.0
+    assert strong_ale.fermentation_days > 14
+    assert strong_ale.maturation_days >= 42
+    assert strong_ale.maturation_temp_c == 10.0
+
+    kveik = bm.estimate_fermentation_maturation_schedule("Kveik", abv_pct=5.5)
+    assert kveik.yeast_category == "kveik"
+    assert kveik.fermentation_days == 5
+    assert kveik.fermentation_temp_c == 32.0
+
+    # [[Text]] and [[Label: Value]] opt-in Beer Profile syntax never leaks surrounding private prose
+    attrs = extract_profile_attributes(
+        [
+            "Interne Braunotiz: 2 kg Geheimmalz. [[Besonderheit: Mit frischer Orangenschale]]",
+            "Rehydrierung 25 °C [[Hefe: Feine Banane & Nelke]] und [[Unfiltriert gereift]]",
+            "Duplikat [[Hefe: Feine Banane & Nelke]]",
+        ]
+    )
+    assert len(attrs) == 3
+    assert attrs[0].label == "Besonderheit" and attrs[0].value == "Mit frischer Orangenschale"
+    assert attrs[1].label == "Hefe" and attrs[1].value == "Feine Banane & Nelke"
+    assert attrs[2].label is None and attrs[2].value == "Unfiltriert gereift"
+    assert strip_profile_syntax("Weich [[Kaltgehopft]] und rund") == "Weich Kaltgehopft und rund"

@@ -154,6 +154,10 @@ async def create_recipe(session: AsyncSession, payload: RecipeCreate) -> Recipe:
         target_co2_g_l=payload.target_co2_g_l,
         priming_agent=payload.priming_agent,
         carbonation_temp_c=payload.carbonation_temp_c,
+        fermentation_days=payload.fermentation_days,
+        fermentation_temp_c=payload.fermentation_temp_c,
+        maturation_days=payload.maturation_days,
+        maturation_temp_c=payload.maturation_temp_c,
         mash_steps=[
             RecipeMashStep(
                 name="Einmaischen",
@@ -278,6 +282,7 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, payload: RecipeUp
                 units_per_20l=y.units_per_20l,
                 use_ratio_dosage=y.use_ratio_dosage,
                 price_per_unit=y.price_per_unit,
+                aroma_profile=y.aroma_profile,
                 notes=y.notes,
             )
             for y in payload.yeasts
@@ -384,6 +389,10 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
         target_co2_g_l=source.target_co2_g_l,
         priming_agent=source.priming_agent,
         carbonation_temp_c=source.carbonation_temp_c,
+        fermentation_days=source.fermentation_days,
+        fermentation_temp_c=source.fermentation_temp_c,
+        maturation_days=source.maturation_days,
+        maturation_temp_c=source.maturation_temp_c,
         grain_temp_c=source.grain_temp_c,
         mash_in_target_temp_c=source.mash_in_target_temp_c,
         malts=[
@@ -439,6 +448,7 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
                 units_per_20l=y.units_per_20l,
                 use_ratio_dosage=y.use_ratio_dosage,
                 price_per_unit=y.price_per_unit,
+                aroma_profile=y.aroma_profile,
                 notes=y.notes,
             )
             for y in source.yeasts
@@ -550,6 +560,10 @@ async def create_brew_from_recipe(
         target_co2_g_l=recipe.target_co2_g_l,
         priming_agent=recipe.priming_agent,
         bottling_temp_c=recipe.carbonation_temp_c,
+        fermentation_days=recipe.fermentation_days,
+        fermentation_temp_c=recipe.fermentation_temp_c,
+        maturation_days=recipe.maturation_days,
+        maturation_temp_c=recipe.maturation_temp_c,
         grain_temp_c=recipe.grain_temp_c,
         mash_in_target_temp_c=recipe.mash_in_target_temp_c,
         notes=recipe.notes,
@@ -606,6 +620,7 @@ async def create_brew_from_recipe(
                 units_per_20l=y.units_per_20l,
                 use_ratio_dosage=y.use_ratio_dosage,
                 price_per_unit=y.price_per_unit,
+                aroma_profile=y.aroma_profile,
                 notes=y.notes,
             )
             for y in recipe.yeasts
@@ -700,6 +715,10 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
             "target_co2_g_l": recipe.target_co2_g_l,
             "priming_agent": recipe.priming_agent,
             "carbonation_temp_c": recipe.carbonation_temp_c,
+            "fermentation_days": recipe.fermentation_days,
+            "fermentation_temp_c": recipe.fermentation_temp_c,
+            "maturation_days": recipe.maturation_days,
+            "maturation_temp_c": recipe.maturation_temp_c,
             "water_blend_ratio_pct": recipe.water_blend_ratio_pct,
             "water_description": recipe.water_description,
             "grain_temp_c": recipe.grain_temp_c,
@@ -754,6 +773,7 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
                     "units_per_20l": y.units_per_20l,
                     "use_ratio_dosage": y.use_ratio_dosage,
                     "price_per_unit": y.price_per_unit,
+                    "aroma_profile": y.aroma_profile,
                     "notes": y.notes,
                 }
                 for y in recipe.yeasts
@@ -870,6 +890,18 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
         target_co2_g_l=float(raw.get("target_co2_g_l", 5.0)),
         priming_agent=str(raw.get("priming_agent", "haushaltszucker")),
         carbonation_temp_c=float(raw.get("carbonation_temp_c", 20.0)),
+        fermentation_days=(
+            int(raw["fermentation_days"]) if raw.get("fermentation_days") is not None else None
+        ),
+        fermentation_temp_c=(
+            float(raw["fermentation_temp_c"]) if raw.get("fermentation_temp_c") is not None else None
+        ),
+        maturation_days=(
+            int(raw["maturation_days"]) if raw.get("maturation_days") is not None else None
+        ),
+        maturation_temp_c=(
+            float(raw["maturation_temp_c"]) if raw.get("maturation_temp_c") is not None else None
+        ),
         water_blend_ratio_pct=float(raw.get("water_blend_ratio_pct", 0.0)),
         water_description=str(raw.get("water_description", ""))[:240],
         grain_temp_c=float(raw.get("grain_temp_c", 20.0)),
@@ -927,6 +959,7 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
                 units_per_20l=float(y.get("units_per_20l", 1.0)),
                 use_ratio_dosage=bool(y.get("use_ratio_dosage", True)),
                 price_per_unit=float(y.get("price_per_unit", 4.5)),
+                aroma_profile=str(y.get("aroma_profile", ""))[:240],
                 notes=str(y.get("notes", "")),
             )
             for y in raw.get("yeasts", [])

@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from brewforge.db.session import DatabaseManager
-from brewforge.models import AppSettings, Brew, Equipment, Recipe
+from brewforge.models import AppSettings, Brew, Equipment, Recipe, Yeast
 from brewforge.services.calculation_service import compute_calculations
 
 
@@ -185,6 +185,26 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
         );
         INSERT INTO brews (brew_number, public_token, recipe_id, name, style, equipment_id)
         VALUES (7, 'prod-token-007', 1, 'Produktiv-Sud #7', 'Pilsner', 1);
+
+        CREATE TABLE yeasts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name VARCHAR(140) NOT NULL UNIQUE,
+            yeast_type VARCHAR(40) NOT NULL DEFAULT 'Obergärig',
+            yeast_form VARCHAR(30) NOT NULL DEFAULT 'Trocken',
+            attenuation_pct FLOAT NOT NULL DEFAULT 78.0,
+            attenuation_min_pct FLOAT,
+            attenuation_max_pct FLOAT,
+            temp_min_c FLOAT NOT NULL DEFAULT 18.0,
+            temp_max_c FLOAT NOT NULL DEFAULT 22.0,
+            flocculation VARCHAR(30) NOT NULL DEFAULT 'Mittel',
+            stock_units FLOAT NOT NULL DEFAULT 0.0,
+            price_per_unit FLOAT NOT NULL DEFAULT 4.5,
+            supplier_id INTEGER,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO yeasts (name, yeast_type) VALUES ('Saflager W-34/70', 'Untergärig');
         """
     )
     raw.commit()
@@ -210,12 +230,15 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert rec.priming_agent == "haushaltszucker"
             assert rec.water_blend_ratio_pct == 0.0
             assert rec.water_description == ""
+            assert rec.fermentation_days is None
+            assert rec.maturation_days is None
             assert len(rec.malts) == 1 and rec.malts[0].mash_step_index is None
             assert len(rec.mash_steps) == 2 and rec.mash_steps[0].decoction_form == "dickmaische"
             calc = compute_calculations(rec)
             assert calc.total_grain_kg > 3.0
             assert len(calc.mash_temperature_series) >= 2
             assert len(calc.volume_timeline) >= 4
+            assert calc.fermentation_plan.effective_fermentation_days >= 5
 
             brew = (await session.execute(select(Brew))).scalar_one()
             assert brew.brew_number == 7
@@ -224,5 +247,11 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert len(brew.rating_qr_key) >= 6
             assert brew.water_blend_ratio_pct == 0.0
             assert brew.water_description == ""
+            assert brew.fermentation_days is None
+            assert brew.maturation_temp_c is None
+
+            yeast = (await session.execute(select(Yeast))).scalar_one()
+            assert yeast.name == "Saflager W-34/70"
+            assert yeast.aroma_profile == ""
     finally:
         await dm.dispose()

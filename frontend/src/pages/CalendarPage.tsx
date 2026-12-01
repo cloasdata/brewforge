@@ -25,6 +25,8 @@ const KIND_BADGE: Record<CalendarTimelineItem["kind"], string> = {
     "bg-rose-100 text-rose-900 border-rose-200 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800",
   brew_day:
     "bg-sky-100 text-sky-900 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800",
+  brew_bottling:
+    "bg-indigo-100 text-indigo-900 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800",
   brew_ready:
     "bg-emerald-100 text-emerald-900 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800",
   order_due:
@@ -51,6 +53,7 @@ export function CalendarPage() {
     event: tr("Termin / Fest", "Event / Celebration"),
     brew_reminder: tr("Brau-Erinnerung", "Brew Reminder"),
     brew_day: tr("Brautag", "Brew Day"),
+    brew_bottling: tr("Abfüllung", "Bottling"),
     brew_ready: tr("Trinkreif", "Ready to Drink"),
     order_due: tr("Bestellung", "Order Due"),
     order_reminder: tr("Bestell-Braustart", "Order Brew Start"),

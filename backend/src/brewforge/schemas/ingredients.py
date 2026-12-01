@@ -99,6 +99,7 @@ class YeastBase(BaseModel):
     temp_min_c: float = Field(default=18.0, ge=-5.0, le=50.0)
     temp_max_c: float = Field(default=22.0, ge=-5.0, le=50.0)
     flocculation: str = Field(default="Mittel", max_length=30)
+    aroma_profile: str = Field(default="", max_length=240)
     stock_units: float = Field(default=0.0, ge=0.0)
     price_per_unit: float = Field(default=4.5, ge=0.0)
     supplier_id: int | None = None
@@ -119,6 +120,7 @@ class YeastUpdate(BaseModel):
     temp_min_c: float | None = None
     temp_max_c: float | None = None
     flocculation: str | None = None
+    aroma_profile: str | None = Field(default=None, max_length=240)
     stock_units: float | None = Field(default=None, ge=0.0)
     price_per_unit: float | None = Field(default=None, ge=0.0)
     supplier_id: int | None = None

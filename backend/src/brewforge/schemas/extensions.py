@@ -124,7 +124,15 @@ class CalendarTimelineItem(BaseModel):
     """Unified entry for the brew calendar view (events, reminders, brews, orders)."""
 
     id: str
-    kind: Literal["event", "brew_reminder", "brew_day", "brew_ready", "order_due", "order_reminder"]
+    kind: Literal[
+        "event",
+        "brew_reminder",
+        "brew_day",
+        "brew_bottling",
+        "brew_ready",
+        "order_due",
+        "order_reminder",
+    ]
     date: date
     title: str
     subtitle: str = ""

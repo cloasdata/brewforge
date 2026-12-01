@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { GripVertical, Plus, Sparkles, Thermometer, Trash2 } from "lucide-react";
 import { useEquipment, useHops, useMalts, useMiscIngredients, useYeasts } from "../../api/hooks";
 import type {
   BrewableEntity,
@@ -16,7 +16,16 @@ import type {
 } from "../../api/types";
 import { useI18n } from "../../context/I18nContext";
 import { formatNum } from "../../utils/brewing";
-import { BeerColorBadge, Button, Card, CardHeader, Field, Input, Select } from "../ui/primitives";
+import {
+  BeerColorBadge,
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  Input,
+  ProfileFieldBadge,
+  Select,
+} from "../ui/primitives";
 import {
   DND_MIME,
   IngredientPalette,
@@ -158,7 +167,8 @@ export function RecipeEditorTab<T extends BrewableEntity>({
         units_per_20l: y.yeast_type.toLowerCase().includes("unterg") ? 2.0 : 1.0,
         use_ratio_dosage: true,
         price_per_unit: y.price_per_unit,
-        notes: "",
+        aroma_profile: y.aroma_profile || "",
+        notes: y.notes || "",
       };
       onChange({ yeasts: [...draft.yeasts, next] } as Partial<T>);
     } else {
@@ -425,7 +435,10 @@ export function RecipeEditorTab<T extends BrewableEntity>({
 
             {/* Carbonation Target & Method directly in Recipe / Brew */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 p-3.5 items-end">
-              <Field label={tr("Ziel-Karbonisierung (g/L CO₂)", "Target Carbonation (g/L CO₂)")}>
+              <Field
+                label={tr("Ziel-Karbonisierung (g/L CO₂)", "Target Carbonation (g/L CO₂)")}
+                hint={tr("Wird mit Charakter auf dem Steckbrief angezeigt", "Shown with character on the Beer Profile")}
+              >
                 <Input
                   type="number"
                   step="0.1"
@@ -454,8 +467,11 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                 </Select>
               </Field>
               <div className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs">
-                <div className="text-[10px] uppercase tracking-wider text-stone-400">
-                  {tr("Berechnete Karbonisierung", "Calculated Priming")}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] uppercase tracking-wider text-stone-400">
+                    {tr("Berechnete Karbonisierung", "Calculated Priming")}
+                  </span>
+                  <ProfileFieldBadge label={tr("Steckbrief", "Profile")} />
                 </div>
                 <div className="font-bold tabular-nums text-stone-900 dark:text-stone-100 mt-0.5">
                   {draft.priming_agent === "traubenzucker"
@@ -468,6 +484,139 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                 </div>
               </div>
             </div>
+
+            {/* Fermentation & Maturation Schedule (with yeast & ABV guideline) */}
+            {calc.fermentation_plan && (() => {
+              const fp = calc.fermentation_plan;
+              const catLabel =
+                fp.yeast_category === "lager"
+                  ? tr("Untergärig / Lager", "Lager")
+                  : fp.yeast_category === "wheat"
+                    ? tr("Weizen", "Wheat")
+                    : fp.yeast_category === "kveik"
+                      ? "Kveik"
+                      : fp.yeast_category === "sour"
+                        ? tr("Sauer / Brett", "Sour / Brett")
+                        : tr("Obergärig / Ale", "Ale");
+              return (
+                <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-stone-200">
+                      <Thermometer className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                      {tr("Gär- & Reifedauer sowie Temperaturen", "Fermentation & Maturation Schedule")}
+                      <ProfileFieldBadge
+                        label={tr("Kalender & Steckbrief", "Calendar & Profile")}
+                        title={tr(
+                          "Berechnet Abfüll- und Trinkreif-Termine im Braukalender und auf dem öffentlichen Steckbrief",
+                          "Projects bottling & ready dates in the brew calendar and public Beer Profile"
+                        )}
+                      />
+                    </div>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            fermentation_days: fp.recommended_fermentation_days,
+                            fermentation_temp_c: fp.recommended_fermentation_temp_c,
+                            maturation_days: fp.recommended_maturation_days,
+                            maturation_temp_c: fp.recommended_maturation_temp_c,
+                          } as Partial<T>)
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors cursor-pointer"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        {tr("Richtwerte übernehmen", "Apply guidelines")}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <Field
+                      label={tr("Hauptgärung (Tage)", "Fermentation (days)")}
+                      hint={`${tr("Richtwert", "Guide")}: ${fp.recommended_fermentation_days} T`}
+                    >
+                      <Input
+                        type="number"
+                        min={1}
+                        max={365}
+                        disabled={readOnly}
+                        placeholder={String(fp.recommended_fermentation_days)}
+                        value={draft.fermentation_days ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            fermentation_days: e.target.value ? Number(e.target.value) : null,
+                          } as Partial<T>)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={tr("Gärtemperatur (°C)", "Fermentation Temp (°C)")}
+                      hint={`${tr("Richtwert", "Guide")}: ${formatNum(fp.recommended_fermentation_temp_c, 1)} °C`}
+                    >
+                      <Input
+                        type="number"
+                        step="0.5"
+                        min={-2}
+                        max={45}
+                        disabled={readOnly}
+                        placeholder={String(fp.recommended_fermentation_temp_c)}
+                        value={draft.fermentation_temp_c ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            fermentation_temp_c: e.target.value ? Number(e.target.value) : null,
+                          } as Partial<T>)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={tr("Reifung / Lagerung (Tage)", "Maturation (days)")}
+                      hint={`${tr("Richtwert", "Guide")}: ${fp.recommended_maturation_days} T`}
+                    >
+                      <Input
+                        type="number"
+                        min={0}
+                        max={730}
+                        disabled={readOnly}
+                        placeholder={String(fp.recommended_maturation_days)}
+                        value={draft.maturation_days ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            maturation_days: e.target.value ? Number(e.target.value) : null,
+                          } as Partial<T>)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={tr("Reifetemperatur (°C)", "Maturation Temp (°C)")}
+                      hint={`${tr("Richtwert", "Guide")}: ${formatNum(fp.recommended_maturation_temp_c, 1)} °C`}
+                    >
+                      <Input
+                        type="number"
+                        step="0.5"
+                        min={-2}
+                        max={35}
+                        disabled={readOnly}
+                        placeholder={String(fp.recommended_maturation_temp_c)}
+                        value={draft.maturation_temp_c ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            maturation_temp_c: e.target.value ? Number(e.target.value) : null,
+                          } as Partial<T>)
+                        }
+                      />
+                    </Field>
+                  </div>
+
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                    {tr(
+                      `Richtschnur (${catLabel}, ~${formatNum(calc.expected_abv_pct, 1)} % vol.): ${fp.recommended_fermentation_days} Tage Hauptgärung bei ${formatNum(fp.recommended_fermentation_temp_c, 1)} °C + ${fp.recommended_maturation_days} Tage Reifung bei ${formatNum(fp.recommended_maturation_temp_c, 1)} °C. Leere Felder nutzen automatisch diese Richtwerte für den Braukalender.`,
+                      `Guideline (${catLabel}, ~${formatNum(calc.expected_abv_pct, 1)}% ABV): ${fp.recommended_fermentation_days} days primary at ${formatNum(fp.recommended_fermentation_temp_c, 1)} °C + ${fp.recommended_maturation_days} days maturation at ${formatNum(fp.recommended_maturation_temp_c, 1)} °C. Blank fields automatically use these guidelines in the brew calendar.`
+                    )}
+                  </p>
+                </div>
+              );
+            })()}
           </div>
         </Card>
 
@@ -1111,6 +1260,8 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                                   attenuation_min_pct: sel.attenuation_min_pct,
                                   attenuation_max_pct: sel.attenuation_max_pct,
                                   price_per_unit: sel.price_per_unit,
+                                  aroma_profile: sel.aroma_profile || "",
+                                  notes: sel.notes || y.notes,
                                 };
                               }
                               onChange({ yeasts: upd } as Partial<T>);
@@ -1169,11 +1320,25 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                                 : tr("Pkg fix", "pkg fixed")}
                             </button>
                           </div>
-                          <span className="font-semibold text-stone-700 tabular-nums">
+                          <span className="font-semibold text-stone-700 dark:text-stone-200 tabular-nums">
                             {tr("Effektiv", "Effective")}: {cy ? formatNum(cy.effective_units, 1) : y.units}{" "}
                             {tr("Pkg", "pkg")}
                           </span>
                         </div>
+                        <Input
+                          disabled={readOnly}
+                          value={y.aroma_profile ?? ""}
+                          placeholder={tr(
+                            "Hefe-Details / Aromaprofil (z. B. [[Hefe: Feine Banane & Nelke]], Dosierung, Toleranz…)",
+                            "Yeast details / flavor profile (e.g. [[Yeast: Subtle banana & clove]], pitching rate…)"
+                          )}
+                          onChange={(e) => {
+                            const upd = [...draft.yeasts];
+                            upd[idx] = { ...y, aroma_profile: e.target.value };
+                            onChange({ yeasts: upd } as Partial<T>);
+                          }}
+                          className="text-xs"
+                        />
                       </div>
                     );
                   })
@@ -1307,11 +1472,25 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                                 : `${mi.unit} ${tr("fix", "fixed")}`}
                             </button>
                           </div>
-                          <span className="font-semibold text-stone-700 tabular-nums">
+                          <span className="font-semibold text-stone-700 dark:text-stone-200 tabular-nums">
                             {tr("Gesamt", "Total")}: {cm ? formatNum(cm.effective_amount, 1) : mi.amount}{" "}
                             {mi.unit}
                           </span>
                         </div>
+                        <Input
+                          disabled={readOnly}
+                          value={mi.notes ?? ""}
+                          placeholder={tr(
+                            "Notiz (optional · mit [[Besonderheit: …]] für den Steckbrief)",
+                            "Note (optional · wrap in [[Highlight: …]] for Beer Profile)"
+                          )}
+                          onChange={(e) => {
+                            const upd = [...draft.miscs];
+                            upd[idx] = { ...mi, notes: e.target.value };
+                            onChange({ miscs: upd } as Partial<T>);
+                          }}
+                          className="text-xs"
+                        />
                       </div>
                     );
                   })

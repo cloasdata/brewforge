@@ -68,6 +68,7 @@ class Yeast(TimestampMixin, Base):
     temp_min_c: Mapped[float] = mapped_column(Float, nullable=False, default=18.0)
     temp_max_c: Mapped[float] = mapped_column(Float, nullable=False, default=22.0)
     flocculation: Mapped[str] = mapped_column(String(30), nullable=False, default="Mittel")
+    aroma_profile: Mapped[str] = mapped_column(String(240), nullable=False, default="")
     stock_units: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     price_per_unit: Mapped[float] = mapped_column(Float, nullable=False, default=4.5)
     supplier_id: Mapped[int | None] = mapped_column(

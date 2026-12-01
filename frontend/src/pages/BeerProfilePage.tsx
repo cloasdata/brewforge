@@ -18,6 +18,7 @@ import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import type { BrewDetail, RecipeDetail } from "../api/types";
 import { ebcToHex, formatDate, formatNum } from "../utils/brewing";
+import { extractProfileAttributes, stripProfileSyntax } from "../utils/profileSyntax";
 import { Button, Modal } from "../components/ui/primitives";
 
 function recommendedServingTemp(style: string, yeastTypes: string[], abv: number): string {
@@ -128,11 +129,41 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
   )} 50%, ${ebcToHex(calc.color_ebc_max)} 100%)`;
 
   const descriptionText =
-    (brew?.tasting_notes || recipe?.description || "").trim() ||
+    stripProfileSyntax(brew?.tasting_notes || recipe?.description || "") ||
     tr(
       `Handwerklich gebrautes ${entity.style || "Bier"} mit ${bitter.label.toLowerCase()}er Hopfenbittere und ${carbLabel.toLowerCase()}er Rezenz.`,
       `Craft-brewed ${entity.style || "beer"} with ${bitter.label.toLowerCase()} hop bitterness and ${carbLabel.toLowerCase()} carbonation.`
     );
+
+  const profileAttributes = extractProfileAttributes([
+    entity.notes,
+    brew?.tasting_notes,
+    entity.water_description,
+    ...entity.yeasts.map((y) => y.aroma_profile),
+    ...entity.yeasts.map((y) => y.notes),
+    ...entity.hops.map((h) => h.aroma_notes),
+    ...entity.miscs.map((m) => m.notes),
+  ]);
+
+  const addDaysIso = (iso: string, days: number): string => {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return "";
+    dt.setDate(dt.getDate() + days);
+    return dt.toISOString();
+  };
+  const fp = calc.fermentation_plan;
+  const plannedBottlingIso =
+    brew && !brew.bottled_at && brew.brewed_at && fp
+      ? addDaysIso(brew.brewed_at, fp.effective_fermentation_days)
+      : "";
+  const plannedReadyIso =
+    brew && fp
+      ? brew.bottled_at
+        ? addDaysIso(brew.bottled_at, fp.effective_maturation_days)
+        : plannedBottlingIso
+          ? addDaysIso(plannedBottlingIso, fp.effective_maturation_days)
+          : ""
+      : "";
 
   const publicBaseUrl = status?.public_base_url?.replace(/\/$/, "") || window.location.origin;
   const plainPublicUrl = brew?.public_token ? `${publicBaseUrl}/p/${brew.public_token}` : "";
@@ -232,14 +263,33 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
                 </div>
               </div>
             </div>
-            <div className="text-right text-xs text-stone-500">
+            <div className="text-right text-xs text-stone-500 space-y-0.5">
               <div className="font-bold uppercase tracking-wider text-stone-700">
                 {tr("Bier-Steckbrief", "Beer Profile")}
               </div>
               {brew && <div>{tr(`Sud #${brew.brew_number}`, `Batch #${brew.brew_number}`)}</div>}
-              {brew?.bottled_at && (
+              {brew?.brewed_at && (
+                <div>
+                  {brew.status === "geplant"
+                    ? tr("Geplanter Brautag:", "Planned Brew Day:")
+                    : tr("Gebraut:", "Brewed:")}{" "}
+                  {formatDate(brew.brewed_at)}
+                </div>
+              )}
+              {brew?.bottled_at ? (
                 <div>
                   {tr("Abgefüllt:", "Bottled:")} {formatDate(brew.bottled_at)}
+                </div>
+              ) : (
+                plannedBottlingIso && (
+                  <div>
+                    {tr("Geplante Abfüllung:", "Planned Bottling:")} ~{formatDate(plannedBottlingIso)}
+                  </div>
+                )
+              )}
+              {plannedReadyIso && (
+                <div className="font-medium text-emerald-700">
+                  {tr("Trinkreif ab ca.:", "Ready approx.:")} {formatDate(plannedReadyIso)}
                 </div>
               )}
             </div>
@@ -399,7 +449,30 @@ export function BeerProfilePage({ mode }: { mode: "brew" | "recipe" }) {
                 <span className="font-bold uppercase tracking-wider text-[10px] text-sky-700 block">
                   {tr("Brauwasser", "Brewing Water")}
                 </span>
-                <span className="leading-relaxed">{entity.water_description.trim()}</span>
+                <span className="leading-relaxed">
+                  {stripProfileSyntax(entity.water_description)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Explicitly Opted-In Brewer Highlights ([[Text]] / [[Label: Value]]) */}
+          {profileAttributes.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
+                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                {tr("Besondere Merkmale", "Special Highlights")}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {profileAttributes.map((attr, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-stone-800"
+                  >
+                    {attr.label && <strong className="font-bold text-amber-800">{attr.label}:</strong>}
+                    <span>{attr.value}</span>
+                  </span>
+                ))}
               </div>
             </div>
           )}

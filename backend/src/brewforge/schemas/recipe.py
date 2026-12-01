@@ -87,6 +87,7 @@ class YeastItemInput(BaseModel):
     units_per_20l: float = Field(default=1.0, ge=0.0)
     use_ratio_dosage: bool = True
     price_per_unit: float = Field(default=4.5, ge=0.0)
+    aroma_profile: str = Field(default="", max_length=240)
     notes: str = ""
 
 
@@ -175,6 +176,10 @@ class RecipeCreate(BaseModel):
     target_co2_g_l: float = Field(default=5.0, ge=1.0, le=10.0)
     priming_agent: PrimingAgent = "haushaltszucker"
     carbonation_temp_c: float = Field(default=20.0, ge=0.0, le=35.0)
+    fermentation_days: int | None = Field(default=None, ge=1, le=365)
+    fermentation_temp_c: float | None = Field(default=None, ge=-2.0, le=45.0)
+    maturation_days: int | None = Field(default=None, ge=0, le=730)
+    maturation_temp_c: float | None = Field(default=None, ge=-2.0, le=35.0)
     notes: str = ""
 
 
@@ -213,6 +218,10 @@ class RecipeUpdate(BaseModel):
     target_co2_g_l: float | None = Field(default=None, ge=1.0, le=10.0)
     priming_agent: PrimingAgent | None = None
     carbonation_temp_c: float | None = Field(default=None, ge=0.0, le=35.0)
+    fermentation_days: int | None = Field(default=None, ge=1, le=365)
+    fermentation_temp_c: float | None = Field(default=None, ge=-2.0, le=45.0)
+    maturation_days: int | None = Field(default=None, ge=0, le=730)
+    maturation_temp_c: float | None = Field(default=None, ge=-2.0, le=35.0)
     grain_temp_c: float | None = Field(default=None, ge=-5.0, le=50.0)
     mash_in_target_temp_c: float | None = Field(default=None, ge=30.0, le=85.0)
 
@@ -304,6 +313,10 @@ class RecipeDetailRead(BaseModel):
     target_co2_g_l: float
     priming_agent: str = "haushaltszucker"
     carbonation_temp_c: float = 20.0
+    fermentation_days: int | None = None
+    fermentation_temp_c: float | None = None
+    maturation_days: int | None = None
+    maturation_temp_c: float | None = None
     grain_temp_c: float
     mash_in_target_temp_c: float
 

@@ -191,6 +191,20 @@ class BrewingReviewSchema(BaseModel):
     findings: list[ReviewFindingSchema]
 
 
+class FermentationPlanSchema(BaseModel):
+    """Recommended (from yeast + ABV) and effective fermentation/maturation schedule."""
+
+    yeast_category: Literal["lager", "ale", "wheat", "kveik", "sour"] = "ale"
+    recommended_fermentation_days: int
+    recommended_fermentation_temp_c: float
+    recommended_maturation_days: int
+    recommended_maturation_temp_c: float
+    effective_fermentation_days: int
+    effective_fermentation_temp_c: float
+    effective_maturation_days: int
+    effective_maturation_temp_c: float
+
+
 class BrewCalculationsSchema(BaseModel):
     """Complete live calculation output (identical for recipes and brews)."""
 
@@ -233,6 +247,7 @@ class BrewCalculationsSchema(BaseModel):
     water_balance: WaterBalanceSchema
     water_chemistry: WaterChemistrySchema | None = None
     carbonation: CarbonationSchema
+    fermentation_plan: FermentationPlanSchema
     energy: EnergyEstimateSchema
     costs: CostBreakdownSchema
     fermentation_series: list[FermentationPointSchema]

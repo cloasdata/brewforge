@@ -63,6 +63,11 @@ class Recipe(TimestampMixin, Base):
     target_co2_g_l: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
     priming_agent: Mapped[str] = mapped_column(String(40), nullable=False, default="haushaltszucker")
     carbonation_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
+    # Planned fermentation & maturation schedule (optional override of yeast/ABV guideline)
+    fermentation_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fermentation_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    maturation_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    maturation_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
     grain_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
     mash_in_target_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=57.0)
 
@@ -203,9 +208,11 @@ class RecipeYeast(Base):
     units_per_20l: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     use_ratio_dosage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     price_per_unit: Mapped[float] = mapped_column(Float, nullable=False, default=4.5)
+    aroma_profile: Mapped[str] = mapped_column(String(240), nullable=False, default="")
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     recipe: Mapped[Recipe] = relationship("Recipe", back_populates="yeasts")
+    yeast = relationship("Yeast", lazy="selectin")
 
 
 class RecipeMisc(Base):

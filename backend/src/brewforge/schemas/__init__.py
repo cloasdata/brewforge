@@ -14,6 +14,7 @@ from brewforge.schemas.brew import (
     DashboardStatsRead,
     FermentationEntryCreate,
     FermentationEntryRead,
+    ProfileAttributeSchema,
     PublicBeerProfileRead,
 )
 from brewforge.schemas.brewery import (
@@ -30,6 +31,7 @@ from brewforge.schemas.calculations import (
     CarbonationCalcRequest,
     CarbonationSchema,
     EnergyEstimateSchema,
+    FermentationPlanSchema,
     HydrometerCalcRequest,
     HydrometerCalcResponse,
     RefractometerCalcRequest,
@@ -136,6 +138,7 @@ __all__ = [
     "EquipmentUpdate",
     "FermentationEntryCreate",
     "FermentationEntryRead",
+    "FermentationPlanSchema",
     "HopCreate",
     "HopItemInput",
     "HopItemRead",
@@ -160,6 +163,7 @@ __all__ = [
     "OrderCreate",
     "OrderRead",
     "OrderUpdate",
+    "ProfileAttributeSchema",
     "PublicBeerProfileRead",
     "PublicBeerRatingInput",
     "PublicBeerVerifyInput",

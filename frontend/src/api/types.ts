@@ -49,6 +49,11 @@ export interface AuthTokenResponse {
   user: UserInfo;
 }
 
+export interface ProfileAttribute {
+  label: string | null;
+  value: string;
+}
+
 export interface PublicBeerProfile {
   public_token: string;
   brew_number: number;
@@ -62,6 +67,8 @@ export interface PublicBeerProfile {
   brewery_logo_url: string;
   brewed_at: string | null;
   bottled_at: string | null;
+  planned_bottling_date: string | null;
+  planned_ready_date: string | null;
   best_before_date: string | null;
   og_plato: number;
   abv_pct: number;
@@ -72,6 +79,7 @@ export interface PublicBeerProfile {
   color_ebc_max: number;
   target_co2_g_l: number;
   aroma_tags: string[];
+  profile_attributes: ProfileAttribute[];
   water_balance_label: string | null;
   water_description: string;
   tasting_notes: string;
@@ -227,7 +235,14 @@ export interface CalendarEvent {
 
 export interface CalendarTimelineItem {
   id: string;
-  kind: "event" | "brew_reminder" | "brew_day" | "brew_ready" | "order_due" | "order_reminder";
+  kind:
+    | "event"
+    | "brew_reminder"
+    | "brew_day"
+    | "brew_bottling"
+    | "brew_ready"
+    | "order_due"
+    | "order_reminder";
   date: string;
   title: string;
   subtitle: string;
@@ -417,6 +432,7 @@ export interface Yeast {
   temp_min_c: number;
   temp_max_c: number;
   flocculation: string;
+  aroma_profile: string;
   stock_units: number;
   price_per_unit: number;
   supplier_id: number | null;
@@ -505,6 +521,7 @@ export interface YeastItem {
   units_per_20l: number;
   use_ratio_dosage: boolean;
   price_per_unit: number;
+  aroma_profile: string;
   notes: string;
 }
 
@@ -737,6 +754,17 @@ export interface BrewCalculations {
     dextrose_total_g: number;
     speise_total_l: number;
   };
+  fermentation_plan: {
+    yeast_category: "lager" | "ale" | "wheat" | "kveik" | "sour";
+    recommended_fermentation_days: number;
+    recommended_fermentation_temp_c: number;
+    recommended_maturation_days: number;
+    recommended_maturation_temp_c: number;
+    effective_fermentation_days: number;
+    effective_fermentation_temp_c: number;
+    effective_maturation_days: number;
+    effective_maturation_temp_c: number;
+  };
   energy: {
     energy_source: EnergySource;
     fuel_unit: string;
@@ -803,6 +831,10 @@ export interface BrewableEntity {
   energy_cost: number;
   target_co2_g_l: number;
   priming_agent: PrimingAgent;
+  fermentation_days: number | null;
+  fermentation_temp_c: number | null;
+  maturation_days: number | null;
+  maturation_temp_c: number | null;
   grain_temp_c: number;
   mash_in_target_temp_c: number;
 

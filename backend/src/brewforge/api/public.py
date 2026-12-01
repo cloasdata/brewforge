@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, ClassVar
 
 from litestar import Controller, HttpMethod, Request, Response, get, post, route
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from brewforge.api.system import get_or_create_app_settings
 from brewforge.models import Brew, BreweryProfile, TastingEntry, TastingSession
 from brewforge.schemas import (
+    ProfileAttributeSchema,
     PublicBeerProfileRead,
     PublicBeerRatingInput,
     PublicBeerVerifyInput,
@@ -27,6 +28,7 @@ from brewforge.schemas import (
 )
 from brewforge.services.calculation_service import compute_calculations
 from brewforge.services.og_preview import decode_raster_data_url, load_fallback_logo
+from brewforge.services.profile_syntax import extract_profile_attributes, strip_profile_syntax
 from brewforge.services.rating_guard import (
     build_challenge_prompt,
     extract_client_ip,
@@ -230,11 +232,39 @@ class PublicController(Controller):
         aroma_tags: list[str] = []
         seen: set[str] = set()
         for h in brew.hops:
-            for part in h.aroma_notes.split(","):
+            for part in strip_profile_syntax(h.aroma_notes).split(","):
                 tag = part.strip()
                 if tag and tag.lower() not in seen:
                     seen.add(tag.lower())
                     aroma_tags.append(tag)
+
+        # Extract explicitly opted-in [[...]] / [[Label: Value]] Beer Profile attributes
+        # (never exposes surrounding private brewing notes, grain bills, or hop weights!)
+        opt_in_sources: list[str] = [
+            brew.notes,
+            brew.tasting_notes,
+            brew.water_description,
+            *(y.aroma_profile for y in brew.yeasts),
+            *(y.notes for y in brew.yeasts),
+            *(h.aroma_notes for h in brew.hops),
+            *(m.notes for m in brew.miscs),
+        ]
+        profile_attributes = [
+            ProfileAttributeSchema(label=a.label, value=a.value)
+            for a in extract_profile_attributes(opt_in_sources)
+        ]
+
+        # Compute planned bottling & readiness dates from brew/bottling date + fermentation plan
+        fp = calc.fermentation_plan
+        planned_bottling_date: date | None = None
+        planned_ready_date: date | None = None
+        if brew.bottled_at:
+            planned_ready_date = brew.bottled_at.date() + timedelta(days=fp.effective_maturation_days)
+        elif brew.brewed_at:
+            planned_bottling_date = brew.brewed_at.date() + timedelta(
+                days=fp.effective_fermentation_days
+            )
+            planned_ready_date = planned_bottling_date + timedelta(days=fp.effective_maturation_days)
 
         abv = calc.actual_abv_pct if calc.actual_abv_pct is not None else calc.expected_abv_pct
         og = calc.actual_og_plato if calc.actual_og_plato is not None else calc.og_plato
@@ -258,6 +288,8 @@ class PublicController(Controller):
             brewery_logo_url=brewery.logo_data_url if brewery else "",
             brewed_at=brew.brewed_at,
             bottled_at=brew.bottled_at,
+            planned_bottling_date=planned_bottling_date,
+            planned_ready_date=planned_ready_date,
             best_before_date=brew.best_before_date,
             og_plato=og,
             abv_pct=abv,
@@ -268,9 +300,10 @@ class PublicController(Controller):
             color_ebc_max=calc.color_ebc_max,
             target_co2_g_l=brew.target_co2_g_l,
             aroma_tags=aroma_tags[:8],
+            profile_attributes=profile_attributes,
             water_balance_label=None,
-            water_description=brew.water_description.strip(),
-            tasting_notes=brew.tasting_notes,
+            water_description=strip_profile_syntax(brew.water_description),
+            tasting_notes=strip_profile_syntax(brew.tasting_notes),
             serving_temp_label=_serving_temp_label(brew.style, abv),
             rating_count=rating_count,
             avg_overall_score=avg_overall,

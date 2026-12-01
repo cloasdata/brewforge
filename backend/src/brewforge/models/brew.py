@@ -87,6 +87,10 @@ class Brew(TimestampMixin, Base):
     heating_rate_c_per_min: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     energy_cost: Mapped[float] = mapped_column(Float, nullable=False, default=4.5)
     target_co2_g_l: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
+    fermentation_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fermentation_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    maturation_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    maturation_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
     grain_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
     mash_in_target_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=57.0)
     inventory_deducted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -255,9 +259,11 @@ class BrewYeast(Base):
     units_per_20l: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     use_ratio_dosage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     price_per_unit: Mapped[float] = mapped_column(Float, nullable=False, default=4.5)
+    aroma_profile: Mapped[str] = mapped_column(String(240), nullable=False, default="")
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     brew: Mapped[Brew] = relationship("Brew", back_populates="yeasts")
+    yeast = relationship("Yeast", lazy="selectin")
 
 
 class BrewMisc(Base):

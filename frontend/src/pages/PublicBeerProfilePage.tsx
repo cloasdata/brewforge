@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
+  ArrowLeft,
   Beer,
+  Calendar,
   CheckCircle2,
   Droplets,
   Flame,
@@ -154,6 +156,15 @@ export function PublicBeerProfilePage() {
               "This QR code is invalid or the public beer profile has been disabled by the brewer."
             )}
           </p>
+          <div className="pt-2">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-4 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {tr("Zurück zur Startseite", "Back to home")}
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -175,19 +186,28 @@ export function PublicBeerProfilePage() {
   return (
     <div className="min-h-screen bg-stone-100 dark:bg-stone-950 py-6 px-4 print:bg-white print:p-0">
       <div className="mx-auto max-w-[185mm] space-y-4">
-        <div className="flex justify-end gap-2 print:hidden">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={toggleLang}
-            title={tr("Sprache wechseln (DE / EN)", "Switch language (DE / EN)")}
+        <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shadow-xs"
           >
-            <Languages className="h-3.5 w-3.5" />
-            {lang === "de" ? "DE / EN" : "EN / DE"}
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => window.print()}>
-            <Printer className="h-3.5 w-3.5" /> {dict.common.print}
-          </Button>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {tr("Zurück zur Übersicht", "Back to overview")}
+          </Link>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={toggleLang}
+              title={tr("Sprache wechseln (DE / EN)", "Switch language (DE / EN)")}
+            >
+              <Languages className="h-3.5 w-3.5" />
+              {lang === "de" ? "DE / EN" : "EN / DE"}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" /> {dict.common.print}
+            </Button>
+          </div>
         </div>
 
         <article className="overflow-hidden rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-md print:shadow-none print:border-stone-300">
@@ -195,8 +215,12 @@ export function PublicBeerProfilePage() {
 
           <div className="p-6 sm:p-10 space-y-7">
             {/* Brewery Header */}
-            <div className="flex items-center justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-5">
-              <div className="flex items-center gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-5">
+              <Link
+                to="/"
+                className="flex items-center gap-3.5 group print:pointer-events-none"
+                title={tr("Zur Brauerei-Übersicht", "Go to brewery landing page")}
+              >
                 {profile.brewery_logo_url ? (
                   <img
                     src={profile.brewery_logo_url}
@@ -211,22 +235,42 @@ export function PublicBeerProfilePage() {
                   />
                 )}
                 <div>
-                  <div className="text-sm font-extrabold uppercase tracking-widest text-amber-800 dark:text-amber-400">
+                  <div className="text-sm font-extrabold uppercase tracking-widest text-amber-800 dark:text-amber-400 group-hover:underline">
                     {profile.brewery_name}
                   </div>
                   <div className="text-xs text-stone-500 dark:text-stone-400">
                     {[profile.brewery_tagline, profile.brewery_location].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-              </div>
-              <div className="text-right text-xs text-stone-500 dark:text-stone-400">
+              </Link>
+              <div className="text-right text-xs text-stone-500 dark:text-stone-400 space-y-0.5">
                 <div className="font-bold uppercase tracking-wider text-stone-700 dark:text-stone-200">
                   {tr("Bier-Steckbrief", "Beer Profile")}
                 </div>
                 <div>{tr(`Sud #${profile.brew_number}`, `Batch #${profile.brew_number}`)}</div>
-                {profile.bottled_at && (
+                {profile.brewed_at && (
+                  <div>
+                    {profile.status === "geplant"
+                      ? tr("Geplanter Brautag:", "Planned Brew Day:")
+                      : tr("Gebraut:", "Brewed:")}{" "}
+                    {formatDate(profile.brewed_at)}
+                  </div>
+                )}
+                {profile.bottled_at ? (
                   <div>
                     {tr("Abgefüllt:", "Bottled:")} {formatDate(profile.bottled_at)}
+                  </div>
+                ) : (
+                  profile.planned_bottling_date && (
+                    <div>
+                      {tr("Geplante Abfüllung:", "Planned Bottling:")} ~
+                      {formatDate(profile.planned_bottling_date)}
+                    </div>
+                  )
+                )}
+                {profile.planned_ready_date && (
+                  <div className="font-medium text-emerald-700 dark:text-emerald-400">
+                    {tr("Trinkreif ab ca.:", "Ready approx.:")} {formatDate(profile.planned_ready_date)}
                   </div>
                 )}
                 {profile.best_before_date && (
@@ -396,6 +440,31 @@ export function PublicBeerProfilePage() {
               </div>
             )}
 
+            {/* Explicitly Opted-In Brewer Highlights ([[Text]] / [[Label: Value]]) */}
+            {profile.profile_attributes && profile.profile_attributes.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
+                  <Calendar className="h-3.5 w-3.5 text-amber-600" />
+                  {tr("Besondere Merkmale", "Special Highlights")}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {profile.profile_attributes.map((attr, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 px-3 py-1.5 text-xs text-stone-800 dark:text-stone-200"
+                    >
+                      {attr.label && (
+                        <strong className="font-bold text-amber-800 dark:text-amber-300">
+                          {attr.label}:
+                        </strong>
+                      )}
+                      <span>{attr.value}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 dark:border-stone-800 pt-4 text-[11px] text-stone-400">
               <span>
                 {profile.brewery_name}
@@ -509,8 +578,20 @@ export function PublicBeerProfilePage() {
                   <p className="leading-relaxed">
                     {isNotBottledYet
                       ? tr(
-                          "Bewertung derzeit geschlossen – dieser Sud befindet sich noch in der Entstehung bzw. Reifung. Sobald das Bier abgefüllt ist, wird die Bewertung hier freigeschaltet.",
-                          "Ratings currently closed — this batch is still being brewed or conditioning. Once bottled, ratings will open here."
+                          `Bewertung derzeit geschlossen – dieser Sud befindet sich noch in der Entstehung bzw. Reifung.${
+                            profile.planned_ready_date
+                              ? ` Voraussichtlich trinkreif ab ca. ${formatDate(profile.planned_ready_date)}.`
+                              : profile.planned_bottling_date
+                                ? ` Geplante Abfüllung ca. ${formatDate(profile.planned_bottling_date)}.`
+                                : ""
+                          } Sobald das Bier abgefüllt ist, wird die Bewertung hier freigeschaltet.`,
+                          `Ratings currently closed — this batch is still being brewed or conditioning.${
+                            profile.planned_ready_date
+                              ? ` Expected ready around ${formatDate(profile.planned_ready_date)}.`
+                              : profile.planned_bottling_date
+                                ? ` Planned bottling around ${formatDate(profile.planned_bottling_date)}.`
+                                : ""
+                          } Once bottled, ratings will open here.`
                         )
                       : tr(
                           "Bewertung derzeit geschlossen – die Brauerei hat Bewertungen für diesen Sud vorübergehend pausiert. Der Steckbrief bleibt weiterhin einsehbar.",

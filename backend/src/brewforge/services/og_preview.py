@@ -17,6 +17,7 @@ from brewforge.api.system import get_or_create_app_settings
 from brewforge.config import settings
 from brewforge.models import Brew, BreweryProfile, TastingSession
 from brewforge.services.calculation_service import compute_calculations
+from brewforge.services.profile_syntax import strip_profile_syntax
 
 _DATA_URL_RE = re.compile(
     r"^data:(image/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$",
@@ -142,7 +143,7 @@ async def build_og_metadata(
             f"{_fmt_de(abv, 1)} % vol. · {_fmt_de(og, 1)} °P · "
             f"{_fmt_de(calc.total_ibu, 0)} IBU · {_fmt_de(brew.target_co2_g_l, 1)} g/L CO₂"
         )
-        extra = brew.tasting_notes.strip() or brew.water_description.strip()
+        extra = strip_profile_syntax(brew.tasting_notes) or strip_profile_syntax(brew.water_description)
         if extra:
             description = _truncate(f"{metrics} — {extra}", 220)
         else:

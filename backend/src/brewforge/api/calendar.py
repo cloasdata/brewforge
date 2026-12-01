@@ -15,6 +15,7 @@ from brewforge.schemas import (
     CalendarOverviewRead,
     CalendarTimelineItem,
 )
+from brewforge.services.calculation_service import compute_calculations
 
 
 def _to_event_read(ev: BrewCalendarEvent, today: date) -> CalendarEventRead:
@@ -106,8 +107,15 @@ class CalendarController(Controller):
                 if ev.reminder_active:
                     reminders.append(rem)
 
-        # 2. Brews (visualize planned/actual brew day & bottling/conditioning readiness in the calendar)
+        # 2. Brews (visualize planned/actual brew day, bottling & maturation readiness in the calendar)
         for b in brews:
+            if not b.brewed_at and not b.bottled_at:
+                continue
+            calc = compute_calculations(b)
+            fp = calc.fermentation_plan
+            ferm_temp_str = f"{fp.effective_fermentation_temp_c:g} °C"
+            mat_temp_str = f"{fp.effective_maturation_temp_c:g} °C"
+
             if b.brewed_at:
                 prefix = "Geplanter Brautag" if b.status == "geplant" else "Brautag"
                 timeline.append(
@@ -116,22 +124,67 @@ class CalendarController(Controller):
                         kind="brew_day",
                         date=b.brewed_at.date(),
                         title=f"{prefix}: #{b.brew_number} {b.name}",
-                        subtitle=f"{b.style or 'Sud'} · {b.target_volume_l:.0f} L",
+                        subtitle=(
+                            f"{b.style or 'Sud'} · {b.target_volume_l:.0f} L · "
+                            f"Gärung {fp.effective_fermentation_days} T @ {ferm_temp_str}"
+                        ),
                         status=b.status,
                         link_path=f"/sude/{b.id}",
                         volume_l=b.target_volume_l,
                         brew_id=b.id,
                     )
                 )
+
+            bottling_date: date | None = None
             if b.bottled_at:
-                ready_date = b.bottled_at.date() + timedelta(days=14)
+                bottling_date = b.bottled_at.date()
+                timeline.append(
+                    CalendarTimelineItem(
+                        id=f"brew-bottling-{b.id}",
+                        kind="brew_bottling",
+                        date=bottling_date,
+                        title=f"Abgefüllt: #{b.brew_number} {b.name}",
+                        subtitle=(
+                            f"{(b.bottled_volume_l or b.target_volume_l):.1f} L · "
+                            f"Reifung {fp.effective_maturation_days} T @ {mat_temp_str}"
+                        ),
+                        status=b.status,
+                        link_path=f"/sude/{b.id}",
+                        volume_l=b.bottled_volume_l or b.target_volume_l,
+                        brew_id=b.id,
+                    )
+                )
+            elif b.brewed_at:
+                bottling_date = b.brewed_at.date() + timedelta(days=fp.effective_fermentation_days)
+                timeline.append(
+                    CalendarTimelineItem(
+                        id=f"brew-bottling-{b.id}",
+                        kind="brew_bottling",
+                        date=bottling_date,
+                        title=f"Geplante Abfüllung: #{b.brew_number} {b.name}",
+                        subtitle=(
+                            f"Nach {fp.effective_fermentation_days} Tagen Hauptgärung bei {ferm_temp_str}"
+                        ),
+                        status=b.status,
+                        link_path=f"/sude/{b.id}",
+                        volume_l=b.target_volume_l,
+                        brew_id=b.id,
+                    )
+                )
+
+            if bottling_date is not None and fp.effective_maturation_days > 0:
+                ready_date = bottling_date + timedelta(days=fp.effective_maturation_days)
+                ready_prefix = "Trinkreif" if b.bottled_at else "Voraussichtlich trinkreif"
                 timeline.append(
                     CalendarTimelineItem(
                         id=f"brew-ready-{b.id}",
                         kind="brew_ready",
                         date=ready_date,
-                        title=f"Trinkreif: #{b.brew_number} {b.name}",
-                        subtitle=f"Abgefüllt am {b.bottled_at.strftime('%d.%m.%Y')} (+14 Tage Reifung)",
+                        title=f"{ready_prefix}: #{b.brew_number} {b.name}",
+                        subtitle=(
+                            f"+{fp.effective_maturation_days} Tage Reifung bei {mat_temp_str} "
+                            f"(ab Abfüllung {bottling_date.strftime('%d.%m.%Y')})"
+                        ),
                         status=b.status,
                         link_path=f"/sude/{b.id}",
                         volume_l=b.bottled_volume_l or b.target_volume_l,

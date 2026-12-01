@@ -23,7 +23,16 @@ import { useAuth } from "../../context/AuthContext";
 import { useI18n } from "../../context/I18nContext";
 import { formatNum } from "../../utils/brewing";
 import { fileToResizedDataUrl } from "../../utils/image";
-import { Button, Card, CardHeader, Field, Input, Select } from "../ui/primitives";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  Input,
+  ProfileFieldBadge,
+  ProfileSyntaxHint,
+  Select,
+} from "../ui/primitives";
 
 interface Props<T extends BrewableEntity> {
   draft: T;
@@ -38,7 +47,7 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
   readOnly = false,
   isBrew = false,
 }: Props<T>) {
-  const { dict, tr } = useI18n();
+  const { lang, dict, tr } = useI18n();
   const { status } = useAuth();
   const [copied, setCopied] = useState(false);
   const [includeQrUnlockInLink, setIncludeQrUnlockInLink] = useState(false);
@@ -82,6 +91,7 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
               "Für Karten, Sudbericht & öffentlichen Bier-Steckbrief",
               "Used on cards, brew sheet & public beer profile"
             )}
+            action={<ProfileFieldBadge label={tr("Steckbrief", "Profile")} />}
           />
           <div className="p-5 flex flex-col items-center gap-3.5">
             <div className="h-44 w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 flex items-center justify-center overflow-hidden">
@@ -266,11 +276,12 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
               value={draft.notes}
               onChange={(e) => onChange({ notes: e.target.value } as Partial<T>)}
               placeholder={tr(
-                "Brauhinweise, Zielaromatik, Anpassungsideen für den nächsten Sud…",
-                "Brewing notes, target aroma profile, adjustment ideas for the next batch…"
+                "Brauhinweise, Zielaromatik, Ideen… Besondere Hinweise für den Steckbrief in [[Text]] oder [[Titel: Wert]] schreiben.",
+                "Brewing notes, target aroma, ideas… Wrap public Beer Profile highlights in [[Text]] or [[Label: Value]]."
               )}
               className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 p-3 text-sm text-stone-900 dark:text-stone-100 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:opacity-60"
             />
+            <ProfileSyntaxHint text={draft.notes} lang={lang} />
           </div>
         </Card>
 

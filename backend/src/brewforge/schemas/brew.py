@@ -67,6 +67,10 @@ class BrewCreate(BaseModel):
     mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
     target_co2_g_l: float = Field(default=5.0, ge=1.0, le=10.0)
     priming_agent: PrimingAgent = "haushaltszucker"
+    fermentation_days: int | None = Field(default=None, ge=1, le=365)
+    fermentation_temp_c: float | None = Field(default=None, ge=-2.0, le=45.0)
+    maturation_days: int | None = Field(default=None, ge=0, le=730)
+    maturation_temp_c: float | None = Field(default=None, ge=-2.0, le=35.0)
     brewed_at: datetime | None = None
     notes: str = ""
 
@@ -109,6 +113,10 @@ class BrewUpdate(BaseModel):
     heating_rate_c_per_min: float | None = Field(default=None, ge=0.1, le=10.0)
     energy_cost: float | None = Field(default=None, ge=0.0)
     target_co2_g_l: float | None = Field(default=None, ge=1.0, le=10.0)
+    fermentation_days: int | None = Field(default=None, ge=1, le=365)
+    fermentation_temp_c: float | None = Field(default=None, ge=-2.0, le=45.0)
+    maturation_days: int | None = Field(default=None, ge=0, le=730)
+    maturation_temp_c: float | None = Field(default=None, ge=-2.0, le=35.0)
     grain_temp_c: float | None = Field(default=None, ge=-5.0, le=50.0)
     mash_in_target_temp_c: float | None = Field(default=None, ge=30.0, le=85.0)
 
@@ -218,6 +226,10 @@ class BrewDetailRead(BaseModel):
     heating_rate_c_per_min: float
     energy_cost: float
     target_co2_g_l: float
+    fermentation_days: int | None = None
+    fermentation_temp_c: float | None = None
+    maturation_days: int | None = None
+    maturation_temp_c: float | None = None
     grain_temp_c: float
     mash_in_target_temp_c: float
     inventory_deducted: bool
@@ -258,6 +270,13 @@ class BrewDetailRead(BaseModel):
     calculations: BrewCalculationsSchema
 
 
+class ProfileAttributeSchema(BaseModel):
+    """Explicitly opted-in Beer Profile attribute parsed via [[Text]] or [[Label: Text]] syntax."""
+
+    label: str | None = None
+    value: str
+
+
 class PublicBeerProfileRead(BaseModel):
     """Public beer profile for QR codes – excludes private recipe details."""
 
@@ -273,6 +292,8 @@ class PublicBeerProfileRead(BaseModel):
     brewery_logo_url: str
     brewed_at: datetime | None
     bottled_at: datetime | None
+    planned_bottling_date: date | None = None
+    planned_ready_date: date | None = None
     best_before_date: date | None = None
     og_plato: float
     abv_pct: float
@@ -283,6 +304,7 @@ class PublicBeerProfileRead(BaseModel):
     color_ebc_max: float
     target_co2_g_l: float
     aroma_tags: list[str]
+    profile_attributes: list[ProfileAttributeSchema] = Field(default_factory=list)
     water_balance_label: str | None = None
     water_description: str = ""
     tasting_notes: str

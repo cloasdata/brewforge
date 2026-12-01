@@ -151,6 +151,10 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("water_description", "VARCHAR(240) NOT NULL DEFAULT ''"),
             ("priming_agent", "VARCHAR(40) NOT NULL DEFAULT 'haushaltszucker'"),
             ("carbonation_temp_c", "FLOAT NOT NULL DEFAULT 20.0"),
+            ("fermentation_days", "INTEGER"),
+            ("fermentation_temp_c", "FLOAT"),
+            ("maturation_days", "INTEGER"),
+            ("maturation_temp_c", "FLOAT"),
         ],
     )
 
@@ -170,7 +174,33 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("secondary_water_profile_id", "INTEGER"),
             ("water_blend_ratio_pct", "FLOAT NOT NULL DEFAULT 0.0"),
             ("water_description", "VARCHAR(240) NOT NULL DEFAULT ''"),
+            ("fermentation_days", "INTEGER"),
+            ("fermentation_temp_c", "FLOAT"),
+            ("maturation_days", "INTEGER"),
+            ("maturation_temp_c", "FLOAT"),
         ],
+    )
+
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "yeasts",
+        [("aroma_profile", "VARCHAR(240) NOT NULL DEFAULT ''")],
+    )
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "recipe_yeasts",
+        [("aroma_profile", "VARCHAR(240) NOT NULL DEFAULT ''")],
+    )
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
+        "brew_yeasts",
+        [("aroma_profile", "VARCHAR(240) NOT NULL DEFAULT ''")],
     )
 
     _add_missing_columns(
