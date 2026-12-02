@@ -24,19 +24,26 @@ import {
   Sun,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
   Wand2,
 } from "lucide-react";
 import {
   useAppSettings,
   useBrewery,
   useChangePassword,
+  useCreateUser,
+  useDeleteUser,
   useHealth,
   useLoadDemoData,
   useOpenBreweryDb,
   useResetDemoData,
   useUpdateAppSettings,
   useUpdateBrewery,
+  useUpdateUser,
+  useUsers,
 } from "../api/hooks";
+import type { UserRole } from "../api/types";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useI18n, type Language } from "../context/I18nContext";
@@ -58,18 +65,32 @@ export function SettingsPage() {
   const resetDemo = useResetDemoData();
   const changePw = useChangePassword();
 
+  const { mode, setMode, palette, setPalette } = useTheme();
+  const { lang, setLang, tr } = useI18n();
+  const { canInstall, isStandalone, install } = usePwa();
+  const { status, token, isMaster, isReadOnly } = useAuth();
+
   const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
   const [checkObdbRemote, setCheckObdbRemote] = useState(false);
   const {
     data: obdb,
     refetch: refetchObdb,
     isFetching: obdbLoading,
-  } = useOpenBreweryDb(checkObdbRemote);
+  } = useOpenBreweryDb(checkObdbRemote, isMaster);
+  const { data: users = [] } = useUsers(isMaster && Boolean(status?.auth_enabled));
+  const createUser = useCreateUser();
+  const updateUser = useUpdateUser();
+  const deleteUser = useDeleteUser();
 
-  const { mode, setMode, palette, setPalette } = useTheme();
-  const { lang, setLang, tr } = useI18n();
-  const { canInstall, isStandalone, install } = usePwa();
-  const { status, token } = useAuth();
+  const [newUserForm, setNewUserForm] = useState({
+    username: "",
+    display_name: "",
+    password: "",
+    role: "braugeselle" as UserRole,
+  });
+  const [userFeedback, setUserFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [resetPwUserId, setResetPwUserId] = useState<number | null>(null);
+  const [resetPwValue, setResetPwValue] = useState("");
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -270,32 +291,93 @@ export function SettingsPage() {
     { key: "en", label: "English", sub: "EN · °P, EBC, MM/DD/YYYY" },
   ];
 
-  const tabs: Array<{ id: SettingsTab; label: string; icon: typeof Palette }> = [
+  const allTabs: Array<{ id: SettingsTab; label: string; icon: typeof Palette; masterOnly?: boolean }> = [
     { id: "appearance", label: tr("Design & Sprache", "Appearance & Language"), icon: Palette },
-    { id: "brewery", label: tr("Brauerei & Verzeichnis", "Brewery & Directory"), icon: Building2 },
-    { id: "modules", label: tr("Module & Integrationen", "Modules & Integrations"), icon: Sliders },
+    { id: "brewery", label: tr("Brauerei & Verzeichnis", "Brewery & Directory"), icon: Building2, masterOnly: true },
+    { id: "modules", label: tr("Module & Integrationen", "Modules & Integrations"), icon: Sliders, masterOnly: true },
     { id: "security", label: tr("Konto & Sicherheit", "Account & Security"), icon: Shield },
-    { id: "system", label: tr("Datenbank & System", "Database & System"), icon: Database },
+    { id: "system", label: tr("Datenbank & System", "Database & System"), icon: Database, masterOnly: true },
   ];
+  const tabs = allTabs.filter((t) => !t.masterOnly || isMaster);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUserFeedback(null);
+    try {
+      const created = await createUser.mutateAsync({
+        username: newUserForm.username.trim(),
+        display_name: newUserForm.display_name.trim() || newUserForm.username.trim(),
+        password: newUserForm.password,
+        role: newUserForm.role,
+      });
+      setNewUserForm({ username: "", display_name: "", password: "", role: "braugeselle" });
+      setUserFeedback({
+        ok: true,
+        msg: tr(
+          `Benutzer „${created.username}“ (${created.role === "braumeister" ? "Braumeister" : "Braugeselle"}) wurde angelegt.`,
+          `User "${created.username}" (${created.role === "braumeister" ? "Master Brewer" : "Apprentice"}) created.`
+        ),
+      });
+    } catch (err) {
+      setUserFeedback({
+        ok: false,
+        msg: err instanceof ApiError ? err.detail : tr("Benutzer konnte nicht angelegt werden.", "Could not create user."),
+      });
+    }
+  };
+
+  const handleResetUserPassword = async (userId: number) => {
+    if (resetPwValue.length < 6) {
+      setUserFeedback({
+        ok: false,
+        msg: tr("Passwort muss mindestens 6 Zeichen lang sein.", "Password must be at least 6 characters."),
+      });
+      return;
+    }
+    setUserFeedback(null);
+    try {
+      await updateUser.mutateAsync({ id: userId, payload: { password: resetPwValue } });
+      setResetPwUserId(null);
+      setResetPwValue("");
+      setUserFeedback({
+        ok: true,
+        msg: tr("Passwort wurde zurückgesetzt.", "Password has been reset."),
+      });
+    } catch (err) {
+      setUserFeedback({
+        ok: false,
+        msg: err instanceof ApiError ? err.detail : tr("Fehler beim Zurücksetzen.", "Failed to reset password."),
+      });
+    }
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
-            {tr("Einstellungen & System", "Settings & System")}
+            {isReadOnly
+              ? tr("Einstellungen (Design & Konto)", "Settings (Appearance & Account)")
+              : tr("Einstellungen & System", "Settings & System")}
           </h1>
           <p className="text-sm text-stone-500 dark:text-stone-400 mt-1">
-            {tr(
-              "Übersichtlich gruppiert nach Design, Brauerei, Modulen, Sicherheit und Datenbank.",
-              "Organized by appearance, brewery profile, modules, security, and database."
-            )}
+            {isReadOnly
+              ? tr(
+                  "Als Braugeselle kannst du dein persönliches Frontend-Aussehen, die Sprache und dein eigenes Passwort anpassen.",
+                  "As an Apprentice, you can customize your personal theme, language, and own password."
+                )
+              : tr(
+                  "Übersichtlich gruppiert nach Design, Brauerei, Modulen, Sicherheit und Datenbank.",
+                  "Organized by appearance, brewery profile, modules, security, and database."
+                )}
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setWizardOpen(true)}>
-          <Wand2 className="h-4 w-4 text-amber-600 dark:text-amber-400" />{" "}
-          {tr("Einrichtungs-Wizard", "Setup Wizard")}
-        </Button>
+        {isMaster && (
+          <Button variant="secondary" onClick={() => setWizardOpen(true)}>
+            <Wand2 className="h-4 w-4 text-amber-600 dark:text-amber-400" />{" "}
+            {tr("Einrichtungs-Wizard", "Setup Wizard")}
+          </Button>
+        )}
       </div>
 
       {/* Grouped Settings Tab Bar */}
@@ -1010,210 +1092,487 @@ export function SettingsPage() {
 
       {/* TAB 4: Account & Security */}
       {activeTab === "security" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader
-              title={tr("Benutzerkonto & Anmeldung", "User Account & Authentication")}
-              subtitle={tr(
-                "Geschützter Zugriff für LAN- und VPS-Betrieb",
-                "Protected access for both LAN and public VPS hosting"
-              )}
-            />
-            <div className="p-5 space-y-4 text-sm">
-              <div className="flex items-center justify-between rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5">
-                <div className="flex items-center gap-2.5">
-                  <Shield className="h-5 w-5 text-emerald-600" />
-                  <div>
-                    <div className="font-semibold text-stone-900 dark:text-stone-100">
-                      {status?.user
-                        ? `${status.user.display_name} (@${status.user.username})`
-                        : tr("Authentifizierung deaktiviert", "Authentication disabled")}
-                    </div>
-                    <div className="text-xs text-stone-500 dark:text-stone-400">
-                      {status?.auth_enabled
-                        ? tr("JWT-Sitzung aktiv (scrypt-Passworthash)", "JWT session active (scrypt password hash)")
-                        : tr("Lokaler Modus ohne Login", "Local mode without login")}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-bold ${
-                    status?.auth_enabled
-                      ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300"
-                      : "bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300"
-                  }`}
-                >
-                  {status?.auth_enabled ? tr("Aktiv", "Active") : tr("Aus", "Off")}
-                </span>
-              </div>
-
-              {status?.auth_enabled && status.user ? (
-                <form onSubmit={handleChangePassword} className="space-y-3 pt-1">
-                  <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-                    {tr("Passwort ändern", "Change Password")}
-                  </div>
-                  {pwFeedback && (
-                    <div
-                      className={`rounded-lg border px-3 py-2 text-xs ${
-                        pwFeedback.ok
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
-                          : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
-                      }`}
-                    >
-                      {pwFeedback.msg}
-                    </div>
-                  )}
-                  <Field label={tr("Aktuelles Passwort", "Current Password")}>
-                    <Input
-                      required
-                      type="password"
-                      value={pwForm.current_password}
-                      onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
-                    />
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label={tr("Neues Passwort", "New Password")}>
-                      <Input
-                        required
-                        minLength={6}
-                        type="password"
-                        value={pwForm.new_password}
-                        onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
-                      />
-                    </Field>
-                    <Field label={tr("Bestätigen", "Confirm")}>
-                      <Input
-                        required
-                        minLength={6}
-                        type="password"
-                        value={pwForm.confirm}
-                        onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })}
-                      />
-                    </Field>
-                  </div>
-                  <div className="flex justify-end">
-                    <Button type="submit" size="sm" disabled={changePw.isPending}>
-                      <KeyRound className="h-3.5 w-3.5" />{" "}
-                      {tr("Passwort ändern", "Update Password")}
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <p className="text-xs text-stone-500 dark:text-stone-400">
-                  {tr(
-                    "Setze BREWFORGE_AUTH_ENABLED=true in deiner .env-Datei, um die Benutzeranmeldung zu aktivieren.",
-                    "Set BREWFORGE_AUTH_ENABLED=true in your .env file to enable user authentication."
-                  )}
-                </p>
-              )}
-            </div>
-          </Card>
-
-          <div className="space-y-6">
+        <div className="space-y-6">
+          <div className={`grid grid-cols-1 ${isMaster ? "lg:grid-cols-2" : ""} gap-6`}>
             <Card>
               <CardHeader
-                title={tr("Öffentliche Startseite (Vor dem Login)", "Public Welcome Page (Before Sign-In)")}
+                title={tr("Benutzerkonto & Anmeldung", "User Account & Authentication")}
                 subtitle={tr(
-                  "Bestimme, was unangemeldete Besucher beim Aufruf deiner Domain sehen",
-                  "Control what unauthenticated visitors see when opening your domain"
+                  "Geschützter Zugriff für LAN- und VPS-Betrieb",
+                  "Protected access for both LAN and public VPS hosting"
                 )}
               />
-              <div className="p-5 space-y-3">
-                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-                      {tr("Brauerei-Informationen anzeigen", "Show Brewery Info")}
-                    </div>
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                      {tr(
-                        "Logo, Brauereiname, Slogan, Ort & Website – statt direkt auf eine leere Login-Maske zu fallen.",
-                        "Logo, brewery name, tagline, city & website — welcoming visitors instead of a bare login wall."
-                      )}
+              <div className="p-5 space-y-4 text-sm">
+                <div className="flex items-center justify-between rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <Shield className="h-5 w-5 text-emerald-600" />
+                    <div>
+                      <div className="font-semibold text-stone-900 dark:text-stone-100">
+                        {status?.user
+                          ? `${status.user.display_name} (@${status.user.username})`
+                          : tr("Authentifizierung deaktiviert", "Authentication disabled")}
+                      </div>
+                      <div className="text-xs text-stone-500 dark:text-stone-400">
+                        {status?.auth_enabled && status.user
+                          ? isReadOnly
+                            ? tr("Rolle: Braugeselle (Lesezugriff)", "Role: Apprentice (Read-only)")
+                            : tr("Rolle: Braumeister (Vollzugriff)", "Role: Master Brewer (Full access)")
+                          : tr("Lokaler Modus ohne Login", "Local mode without login")}
+                      </div>
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={appSettings?.landing_show_brewery ?? true}
-                    onChange={(e) =>
-                      updateAppSettings.mutate({ landing_show_brewery: e.target.checked })
-                    }
-                    className="mt-1 h-4 w-4 accent-amber-600"
-                  />
-                </label>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      status?.auth_enabled
+                        ? isReadOnly
+                          ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                          : "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300"
+                        : "bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300"
+                    }`}
+                  >
+                    {status?.auth_enabled
+                      ? isReadOnly
+                        ? tr("Braugeselle", "Apprentice")
+                        : tr("Braumeister", "Master")
+                      : tr("Aus", "Off")}
+                  </span>
+                </div>
 
-                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-                      {tr(
-                        "Allgemeine BrewForge-Info & GitHub-Link",
-                        "General BrewForge Info & GitHub Link"
-                      )}
+                {status?.auth_enabled && status.user ? (
+                  <form onSubmit={handleChangePassword} className="space-y-3 pt-1">
+                    <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                      {tr("Eigenes Passwort ändern", "Change Own Password")}
                     </div>
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                      {tr(
-                        "Erklärt kurz das Projekt und verlinkt direkt auf das Open-Source-Repository auf GitHub.",
-                        "Briefly introduces BrewForge and links directly to the open-source GitHub repository."
-                      )}
+                    {pwFeedback && (
+                      <div
+                        className={`rounded-lg border px-3 py-2 text-xs ${
+                          pwFeedback.ok
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+                            : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+                        }`}
+                      >
+                        {pwFeedback.msg}
+                      </div>
+                    )}
+                    <Field label={tr("Aktuelles Passwort", "Current Password")}>
+                      <Input
+                        required
+                        type="password"
+                        value={pwForm.current_password}
+                        onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
+                      />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label={tr("Neues Passwort", "New Password")}>
+                        <Input
+                          required
+                          minLength={6}
+                          type="password"
+                          value={pwForm.new_password}
+                          onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
+                        />
+                      </Field>
+                      <Field label={tr("Bestätigen", "Confirm")}>
+                        <Input
+                          required
+                          minLength={6}
+                          type="password"
+                          value={pwForm.confirm}
+                          onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })}
+                        />
+                      </Field>
                     </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={appSettings?.landing_show_about ?? true}
-                    onChange={(e) =>
-                      updateAppSettings.mutate({ landing_show_about: e.target.checked })
-                    }
-                    className="mt-1 h-4 w-4 accent-amber-600"
-                  />
-                </label>
-
-                <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-                      {tr(
-                        "Minimal-Übersicht der Sude (kommend & fertig)",
-                        "Minimal Brew Showcase (Upcoming & Ready)"
-                      )}
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" disabled={changePw.isPending}>
+                        <KeyRound className="h-3.5 w-3.5" />{" "}
+                        {tr("Passwort ändern", "Update Password")}
+                      </Button>
                     </div>
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                      {tr(
-                        "Zeigt nur Sude mit freigegebenem Steckbrief (Name, Stil, Farbe, ABV, IBU) – niemals Rezepte, Zutaten oder Kosten.",
-                        "Displays only brews with public profiles enabled (name, style, EBC, ABV, IBU) — never recipes, ingredients, or costs."
-                      )}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={appSettings?.landing_show_brews ?? false}
-                    onChange={(e) =>
-                      updateAppSettings.mutate({ landing_show_brews: e.target.checked })
-                    }
-                    className="mt-1 h-4 w-4 accent-amber-600"
-                  />
-                </label>
+                  </form>
+                ) : (
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    {tr(
+                      "Setze BREWFORGE_AUTH_ENABLED=true in deiner .env-Datei, um die Benutzeranmeldung zu aktivieren.",
+                      "Set BREWFORGE_AUTH_ENABLED=true in your .env file to enable user authentication."
+                    )}
+                  </p>
+                )}
               </div>
             </Card>
 
-            <Card>
-              <CardHeader
-                title={tr("Öffentliche QR-Links", "Public QR Links")}
-                subtitle={tr(
-                  "Basis-URL für Bier-Steckbriefe & Verkostungs-QR-Codes",
-                  "Base URL used in generated Beer Profile & Tasting QR codes"
-                )}
-              />
-              <div className="p-5 space-y-3 text-xs text-stone-600 dark:text-stone-300">
-                <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5 font-mono text-stone-800 dark:text-stone-200 break-all">
-                  {origin}
-                </div>
-                <p className="leading-relaxed text-stone-500 dark:text-stone-400">
-                  {tr(
-                    "Öffentliche Seiten unter /p/<token> (Steckbriefe) und /t/<token> (Gäste-Verkostungen) sind bewusst ohne Login abrufbar und verraten niemals Rezeptmengen. Für andere Geräte im WLAN oder auf einem VPS setze BREWFORGE_PUBLIC_BASE_URL in deiner .env.",
-                    "Public pages at /p/<token> (beer profiles) and /t/<token> (guest tastings) work without login and never leak recipe secrets. Set BREWFORGE_PUBLIC_BASE_URL in .env for LAN devices or VPS domains."
-                  )}
-                </p>
+            {isMaster && (
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader
+                    title={tr("Öffentliche Startseite (Vor dem Login)", "Public Welcome Page (Before Sign-In)")}
+                    subtitle={tr(
+                      "Bestimme, was unangemeldete Besucher beim Aufruf deiner Domain sehen",
+                      "Control what unauthenticated visitors see when opening your domain"
+                    )}
+                  />
+                  <div className="p-5 space-y-3">
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {tr("Brauerei-Informationen anzeigen", "Show Brewery Info")}
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          {tr(
+                            "Logo, Brauereiname, Slogan, Ort & Website – statt direkt auf eine leere Login-Maske zu fallen.",
+                            "Logo, brewery name, tagline, city & website — welcoming visitors instead of a bare login wall."
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={appSettings?.landing_show_brewery ?? true}
+                        onChange={(e) =>
+                          updateAppSettings.mutate({ landing_show_brewery: e.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 accent-amber-600"
+                      />
+                    </label>
+
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {tr(
+                            "Allgemeine BrewForge-Info & GitHub-Link",
+                            "General BrewForge Info & GitHub Link"
+                          )}
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          {tr(
+                            "Erklärt kurz das Projekt und verlinkt direkt auf das Open-Source-Repository auf GitHub.",
+                            "Briefly introduces BrewForge and links directly to the open-source GitHub repository."
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={appSettings?.landing_show_about ?? true}
+                        onChange={(e) =>
+                          updateAppSettings.mutate({ landing_show_about: e.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 accent-amber-600"
+                      />
+                    </label>
+
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {tr(
+                            "Minimal-Übersicht der Sude (kommend & fertig)",
+                            "Minimal Brew Showcase (Upcoming & Ready)"
+                          )}
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          {tr(
+                            "Zeigt nur Sude mit freigegebenem Steckbrief (Name, Stil, Farbe, ABV, IBU) – niemals Rezepte, Zutaten oder Kosten.",
+                            "Displays only brews with public profiles enabled (name, style, EBC, ABV, IBU) — never recipes, ingredients, or costs."
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={appSettings?.landing_show_brews ?? false}
+                        onChange={(e) =>
+                          updateAppSettings.mutate({ landing_show_brews: e.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 accent-amber-600"
+                      />
+                    </label>
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader
+                    title={tr("Öffentliche QR-Links", "Public QR Links")}
+                    subtitle={tr(
+                      "Basis-URL für Bier-Steckbriefe & Verkostungs-QR-Codes",
+                      "Base URL used in generated Beer Profile & Tasting QR codes"
+                    )}
+                  />
+                  <div className="p-5 space-y-3 text-xs text-stone-600 dark:text-stone-300">
+                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 p-3.5 font-mono text-stone-800 dark:text-stone-200 break-all">
+                      {origin}
+                    </div>
+                    <p className="leading-relaxed text-stone-500 dark:text-stone-400">
+                      {tr(
+                        "Öffentliche Seiten unter /p/<token> (Steckbriefe) und /t/<token> (Gäste-Verkostungen) sind bewusst ohne Login abrufbar und verraten niemals Rezeptmengen. Für andere Geräte im WLAN oder auf einem VPS setze BREWFORGE_PUBLIC_BASE_URL in deiner .env.",
+                        "Public pages at /p/<token> (beer profiles) and /t/<token> (guest tastings) work without login and never leak recipe secrets. Set BREWFORGE_PUBLIC_BASE_URL in .env for LAN devices or VPS domains."
+                      )}
+                    </p>
+                  </div>
+                </Card>
               </div>
-            </Card>
+            )}
           </div>
+
+          {/* User & Role Management (Braumeister only) */}
+          {isMaster && (
+            <Card>
+              <CardHeader
+                title={tr("Benutzer & Rollen (Braumeister & Braugesellen)", "Users & Roles (Master Brewers & Apprentices)")}
+                subtitle={tr(
+                  "Braugesellen haben strikten Lesezugriff auf Rezepte, Sude, Zutaten, Anlagen, Kalender, Verkostungen & Braurechner (ohne CRM, MCP, JSON-Export oder Admin-Einstellungen)",
+                  "Apprentices have read-only access to recipes, brews, ingredients, equipment, calendar, tastings & calculators (no CRM, MCP, JSON export, or admin settings)"
+                )}
+                action={
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 dark:bg-stone-800 px-3 py-1 text-xs font-semibold text-stone-600 dark:text-stone-300">
+                    <Users className="h-3.5 w-3.5" /> {users.length}
+                  </span>
+                }
+              />
+              <div className="p-5 space-y-5">
+                {!status?.auth_enabled ? (
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    {tr(
+                      "Aktiviere BREWFORGE_AUTH_ENABLED=true, um Braugesellen-Zugänge zu erstellen und zu verwalten.",
+                      "Enable BREWFORGE_AUTH_ENABLED=true to create and manage Apprentice accounts."
+                    )}
+                  </p>
+                ) : (
+                  <>
+                    {userFeedback && (
+                      <div
+                        className={`rounded-lg border px-3.5 py-2 text-xs ${
+                          userFeedback.ok
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+                            : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+                        }`}
+                      >
+                        {userFeedback.msg}
+                      </div>
+                    )}
+
+                    {/* Create new user form */}
+                    <form
+                      onSubmit={handleCreateUser}
+                      className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/40 p-4 space-y-3"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800 dark:text-stone-200">
+                        <UserPlus className="h-4 w-4 text-amber-600" />
+                        {tr("Neuen Zugang anlegen", "Create New Account")}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <Field label={tr("Benutzername *", "Username *")}>
+                          <Input
+                            required
+                            minLength={2}
+                            placeholder={tr("z. B. geselle", "e.g. apprentice")}
+                            value={newUserForm.username}
+                            onChange={(e) =>
+                              setNewUserForm({ ...newUserForm, username: e.target.value })
+                            }
+                          />
+                        </Field>
+                        <Field label={tr("Anzeigename", "Display Name")}>
+                          <Input
+                            placeholder={tr("z. B. Max (Braugeselle)", "e.g. Alex (Apprentice)")}
+                            value={newUserForm.display_name}
+                            onChange={(e) =>
+                              setNewUserForm({ ...newUserForm, display_name: e.target.value })
+                            }
+                          />
+                        </Field>
+                        <Field label={tr("Rolle", "Role")}>
+                          <Select
+                            value={newUserForm.role}
+                            onChange={(e) =>
+                              setNewUserForm({
+                                ...newUserForm,
+                                role: e.target.value as UserRole,
+                              })
+                            }
+                          >
+                            <option value="braugeselle">
+                              {tr("Braugeselle (Nur Lesen)", "Apprentice (Read-Only)")}
+                            </option>
+                            <option value="braumeister">
+                              {tr("Braumeister (Vollzugriff)", "Master Brewer (Full Access)")}
+                            </option>
+                          </Select>
+                        </Field>
+                        <Field label={tr("Start-Passwort *", "Initial Password *")}>
+                          <Input
+                            required
+                            minLength={6}
+                            type="password"
+                            placeholder={tr("Mind. 6 Zeichen", "Min. 6 chars")}
+                            value={newUserForm.password}
+                            onChange={(e) =>
+                              setNewUserForm({ ...newUserForm, password: e.target.value })
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <div className="flex justify-end">
+                        <Button type="submit" size="sm" disabled={createUser.isPending}>
+                          <UserPlus className="h-3.5 w-3.5" />{" "}
+                          {tr("Benutzer anlegen", "Add User")}
+                        </Button>
+                      </div>
+                    </form>
+
+                    {/* Existing users table */}
+                    <div className="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 text-left text-xs font-semibold text-stone-500 dark:text-stone-400">
+                            <th className="px-4 py-2.5">{tr("Benutzer", "User")}</th>
+                            <th className="px-4 py-2.5">{tr("Rolle", "Role")}</th>
+                            <th className="px-4 py-2.5 text-right">{tr("Aktionen", "Actions")}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+                          {users.map((u) => {
+                            const isSelf = status?.user?.id === u.id;
+                            const isUserMaster = u.role === "braumeister" || u.is_admin;
+                            return (
+                              <tr key={u.id}>
+                                <td className="px-4 py-3">
+                                  <div className="font-semibold text-stone-900 dark:text-stone-100">
+                                    {u.display_name}{" "}
+                                    {isSelf && (
+                                      <span className="ml-1 rounded bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">
+                                        {tr("Du", "You")}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs font-mono text-stone-400">@{u.username}</div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <Select
+                                    className="w-48 text-xs"
+                                    value={isUserMaster ? "braumeister" : "braugeselle"}
+                                    disabled={isSelf || updateUser.isPending}
+                                    onChange={async (e) => {
+                                      setUserFeedback(null);
+                                      try {
+                                        await updateUser.mutateAsync({
+                                          id: u.id,
+                                          payload: { role: e.target.value as UserRole },
+                                        });
+                                        setUserFeedback({
+                                          ok: true,
+                                          msg: tr("Rolle aktualisiert.", "Role updated."),
+                                        });
+                                      } catch (err) {
+                                        setUserFeedback({
+                                          ok: false,
+                                          msg:
+                                            err instanceof ApiError
+                                              ? err.detail
+                                              : tr("Rolle konnte nicht geändert werden.", "Could not update role."),
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    <option value="braugeselle">
+                                      {tr("Braugeselle (Nur Lesen)", "Apprentice (Read-Only)")}
+                                    </option>
+                                    <option value="braumeister">
+                                      {tr("Braumeister (Vollzugriff)", "Master Brewer (Full Access)")}
+                                    </option>
+                                  </Select>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                    {resetPwUserId === u.id ? (
+                                      <>
+                                        <Input
+                                          type="password"
+                                          minLength={6}
+                                          placeholder={tr("Neues Passwort…", "New password…")}
+                                          value={resetPwValue}
+                                          onChange={(e) => setResetPwValue(e.target.value)}
+                                          className="w-36 text-xs"
+                                        />
+                                        <Button
+                                          size="sm"
+                                          type="button"
+                                          onClick={() => handleResetUserPassword(u.id)}
+                                        >
+                                          {tr("Setzen", "Set")}
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          type="button"
+                                          variant="ghost"
+                                          onClick={() => {
+                                            setResetPwUserId(null);
+                                            setResetPwValue("");
+                                          }}
+                                        >
+                                          ✕
+                                        </Button>
+                                      </>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        type="button"
+                                        onClick={() => {
+                                          setResetPwUserId(u.id);
+                                          setResetPwValue("");
+                                        }}
+                                      >
+                                        <KeyRound className="h-3.5 w-3.5" />{" "}
+                                        {tr("Passwort setzen", "Reset Password")}
+                                      </Button>
+                                    )}
+                                    {!isSelf && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        type="button"
+                                        title={tr("Benutzer löschen", "Delete user")}
+                                        onClick={async () => {
+                                          if (
+                                            !window.confirm(
+                                              tr(
+                                                `Benutzer „${u.username}“ wirklich löschen?`,
+                                                `Really delete user "${u.username}"?`
+                                              )
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          setUserFeedback(null);
+                                          try {
+                                            await deleteUser.mutateAsync(u.id);
+                                            setUserFeedback({
+                                              ok: true,
+                                              msg: tr("Benutzer gelöscht.", "User deleted."),
+                                            });
+                                          } catch (err) {
+                                            setUserFeedback({
+                                              ok: false,
+                                              msg:
+                                                err instanceof ApiError
+                                                  ? err.detail
+                                                  : tr("Löschen fehlgeschlagen.", "Delete failed."),
+                                            });
+                                          }
+                                        }}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                                      </Button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            </Card>
+          )}
         </div>
       )}
 

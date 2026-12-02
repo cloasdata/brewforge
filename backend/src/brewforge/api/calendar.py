@@ -1,7 +1,7 @@
 from datetime import date, timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from litestar import Controller, delete, get, patch, post
+from litestar import Controller, Request, delete, get, patch, post
 from litestar.exceptions import NotFoundException
 from litestar.status_codes import HTTP_201_CREATED
 from sqlalchemy import select
@@ -55,16 +55,23 @@ class CalendarController(Controller):
     tags: ClassVar[list[str]] = ["Brew Calendar"]
 
     @get("/")
-    async def overview(self, session: AsyncSession) -> CalendarOverviewRead:
+    async def overview(
+        self,
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+    ) -> CalendarOverviewRead:
         today = date.today()
+        is_master = getattr(request.state, "auth_role", "braumeister") == "braumeister"
         events = list(
             (await session.execute(select(BrewCalendarEvent).order_by(BrewCalendarEvent.event_date.asc())))
             .scalars()
             .all()
         )
         brews = list((await session.execute(select(Brew).order_by(Brew.brew_number.desc()))).scalars().all())
-        orders = list(
-            (await session.execute(select(Order).order_by(Order.due_date.asc()))).scalars().all()
+        orders = (
+            list((await session.execute(select(Order).order_by(Order.due_date.asc()))).scalars().all())
+            if is_master
+            else []
         )
 
         event_reads = [_to_event_read(ev, today) for ev in events]

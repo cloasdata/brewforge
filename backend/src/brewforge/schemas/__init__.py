@@ -4,7 +4,9 @@ from brewforge.schemas.auth import (
     AuthStatusResponse,
     AuthTokenResponse,
     ChangePasswordRequest,
+    UserCreateRequest,
     UserRead,
+    UserUpdateRequest,
 )
 from brewforge.schemas.brew import (
     BrewCreate,
@@ -187,7 +189,9 @@ __all__ = [
     "TastingSessionCreate",
     "TastingSessionRead",
     "TastingSessionUpdate",
+    "UserCreateRequest",
     "UserRead",
+    "UserUpdateRequest",
     "WaterAdditionInput",
     "WaterAdditionRead",
     "WaterProfileCreate",

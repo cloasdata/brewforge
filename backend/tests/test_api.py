@@ -929,3 +929,185 @@ async def test_fermentation_maturation_calendar_yeast_details_and_profile_syntax
         json={"brew_number": brew["brew_number"]},
     )
     assert dup_patch.status_code == 409
+
+
+async def test_braumeister_and_braugeselle_rbac_permissions() -> None:
+    """Verify full RBAC matrix: Braumeister full access vs. Braugeselle read-only & restricted visibility."""
+    from brewforge.main import create_app
+
+    app = create_app(
+        database_url="sqlite+aiosqlite:///:memory:",
+        seed_demo_data=True,
+        auth_enabled=True,
+    )
+    async with AsyncTestClient(app=app) as auth_client:
+        # 1. Initial setup creates Braumeister
+        setup_res = await auth_client.post(
+            "/api/auth/setup",
+            json={
+                "username": "meister",
+                "password": "MasterPassword123!",
+                "display_name": "Chef Braumeister",
+                "load_demo_data": True,
+            },
+        )
+        assert setup_res.status_code == 201
+        master_data = setup_res.json()
+        assert master_data["user"]["role"] == "braumeister"
+        master_hdr = {"Authorization": f"Bearer {master_data['access_token']}"}
+
+        # Enable CRM & MCP and configure a secret rating answer + CRM order to verify redaction/blocking
+        await auth_client.patch(
+            "/api/system/settings",
+            headers=master_hdr,
+            json={"crm_enabled": True, "mcp_enabled": True},
+        )
+        brews = (await auth_client.get("/api/brews", headers=master_hdr)).json()
+        recipes = (await auth_client.get("/api/recipes", headers=master_hdr)).json()
+        brew_id = brews[0]["id"]
+        recipe_id = recipes[0]["id"]
+        await auth_client.patch(
+            f"/api/brews/{brew_id}",
+            headers=master_hdr,
+            json={
+                "rating_challenge_type": "custom",
+                "rating_challenge_answer": "HOPFENGEHEIM",
+            },
+        )
+        await auth_client.post(
+            "/api/crm/orders",
+            headers=master_hdr,
+            json={
+                "title": "Geheimer Stammkunde",
+                "customer_name_fallback": "Gasthof Krone",
+                "quantity_l": 30,
+                "due_date": "2026-12-20",
+            },
+        )
+
+        # 2. Braumeister creates a Braugeselle account
+        create_res = await auth_client.post(
+            "/api/auth/users",
+            headers=master_hdr,
+            json={
+                "username": "geselle",
+                "display_name": "Max Braugeselle",
+                "password": "ApprenticePassword1!",
+                "role": "braugeselle",
+            },
+        )
+        assert create_res.status_code == 201
+        geselle_user = create_res.json()
+        assert geselle_user["role"] == "braugeselle"
+        assert geselle_user["is_admin"] is False
+
+        # Last Braumeister cannot be demoted or self-deleted
+        demote_last = await auth_client.patch(
+            f"/api/auth/users/{master_data['user']['id']}",
+            headers=master_hdr,
+            json={"role": "braugeselle"},
+        )
+        assert demote_last.status_code == 409
+        del_self = await auth_client.delete(
+            f"/api/auth/users/{master_data['user']['id']}",
+            headers=master_hdr,
+        )
+        assert del_self.status_code == 400
+
+        # 3. Braugeselle logs in
+        login_res = await auth_client.post(
+            "/api/auth/login",
+            json={"username": "geselle", "password": "ApprenticePassword1!"},
+        )
+        assert login_res.status_code == 200
+        geselle_data = login_res.json()
+        assert geselle_data["user"]["role"] == "braugeselle"
+        geselle_hdr = {"Authorization": f"Bearer {geselle_data['access_token']}"}
+
+        # 4. Allowed read endpoints + calculators + own password change
+        for path in (
+            "/api/dashboard",
+            "/api/recipes",
+            f"/api/recipes/{recipe_id}",
+            "/api/brews",
+            "/api/ingredients/malts",
+            "/api/equipment",
+            "/api/suppliers",
+            "/api/tastings",
+            "/api/system/settings",
+        ):
+            r = await auth_client.get(path, headers=geselle_hdr)
+            assert r.status_code == 200, f"Expected 200 for {path}, got {r.status_code}"
+
+        # Standalone calculator POST is allowed
+        calc_res = await auth_client.post(
+            "/api/calculators/refractometer",
+            headers=geselle_hdr,
+            json={"og_plato": 12.5, "current_brix": 6.2},
+        )
+        assert calc_res.status_code == 200
+
+        # Secret redaction on GET /api/brews/{id} and CRM order filtering on /api/calendar
+        master_brew = (await auth_client.get(f"/api/brews/{brew_id}", headers=master_hdr)).json()
+        assert master_brew["rating_qr_key"] != ""
+        assert master_brew["rating_challenge_answer"] == "HOPFENGEHEIM"
+
+        geselle_brew = (await auth_client.get(f"/api/brews/{brew_id}", headers=geselle_hdr)).json()
+        assert geselle_brew["rating_qr_key"] == ""
+        assert geselle_brew["rating_challenge_answer"] == ""
+
+        geselle_cal = (await auth_client.get("/api/calendar", headers=geselle_hdr)).json()
+        assert all(item["kind"] not in ("order_due", "order_reminder") for item in geselle_cal["timeline"])
+
+        # Own password change works for Braugeselle
+        pw_res = await auth_client.post(
+            "/api/auth/change-password",
+            headers=geselle_hdr,
+            json={
+                "current_password": "ApprenticePassword1!",
+                "new_password": "NewApprenticePassword2!",
+            },
+        )
+        assert pw_res.status_code == 200
+
+        # 5. Forbidden for Braugeselle: CRM, MCP, JSON export, OpenBreweryDB, user admin & all DB writes
+        assert (await auth_client.get("/api/crm/customers", headers=geselle_hdr)).status_code == 403
+        assert (await auth_client.get("/api/crm/orders", headers=geselle_hdr)).status_code == 403
+        assert (await auth_client.get(f"/api/recipes/{recipe_id}/export", headers=geselle_hdr)).status_code == 403
+        assert (await auth_client.get("/api/brewery/openbrewerydb", headers=geselle_hdr)).status_code == 403
+        assert (await auth_client.get("/api/auth/users", headers=geselle_hdr)).status_code == 403
+        assert (
+            await auth_client.post(
+                "/mcp",
+                headers=geselle_hdr,
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        ).status_code == 403
+        assert (
+            await auth_client.post("/api/recipes", headers=geselle_hdr, json={"name": "Verboten"})
+        ).status_code == 403
+        assert (
+            await auth_client.patch(f"/api/brews/{brew_id}", headers=geselle_hdr, json={"notes": "Nope"})
+        ).status_code == 403
+        assert (
+            await auth_client.post(
+                f"/api/brews/{brew_id}/fermentation",
+                headers=geselle_hdr,
+                json={"reading_type": "plato", "raw_value": 5.0, "temp_c": 20.0},
+            )
+        ).status_code == 403
+        assert (
+            await auth_client.patch(
+                "/api/system/settings",
+                headers=geselle_hdr,
+                json={"mcp_enabled": False},
+            )
+        ).status_code == 403
+
+        # 6. Deleting the Braugeselle immediately invalidates their existing JWT
+        del_res = await auth_client.delete(
+            f"/api/auth/users/{geselle_user['id']}",
+            headers=master_hdr,
+        )
+        assert del_res.status_code == 204
+        assert (await auth_client.get("/api/dashboard", headers=geselle_hdr)).status_code == 401

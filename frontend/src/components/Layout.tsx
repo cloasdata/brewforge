@@ -41,7 +41,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { data: appSettings } = useAppSettings();
   const { resolvedTheme, toggleDark } = useTheme();
   const { lang, toggleLang, dict, tr } = useI18n();
-  const { status, logout } = useAuth();
+  const { status, logout, isReadOnly } = useAuth();
   const [wizardDismissedLocally, setWizardDismissedLocally] = useState(false);
 
   const navGroups: NavGroup[] = [
@@ -72,7 +72,7 @@ export function Layout({ children }: { children: ReactNode }) {
         { to: "/anlagen", label: dict.nav.equipment, icon: Factory, end: false },
       ],
     },
-    ...(appSettings?.crm_enabled
+    ...(appSettings?.crm_enabled && !isReadOnly
       ? [
           {
             id: "sales",
@@ -84,7 +84,9 @@ export function Layout({ children }: { children: ReactNode }) {
   ];
 
   const allNavItems = navGroups.flatMap((g) => g.items);
-  const showWizard = Boolean(appSettings && !appSettings.wizard_completed && !wizardDismissedLocally);
+  const showWizard = Boolean(
+    !isReadOnly && appSettings && !appSettings.wizard_completed && !wizardDismissedLocally
+  );
   const logoSrc = brewery?.logo_data_url || "/brewforge-logo.jpg";
 
   return (
@@ -178,15 +180,22 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           {status?.auth_enabled && status.user && (
-            <div className="flex items-center justify-between rounded-lg bg-[var(--bf-sidebar-card)] border border-[var(--bf-sidebar-border)] px-3 py-1.5 text-xs">
-              <span className="truncate font-medium text-[var(--bf-sidebar-text)]">
-                {status.user.display_name}
-              </span>
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bf-sidebar-card)] border border-[var(--bf-sidebar-border)] px-3 py-1.5 text-xs">
+              <div className="min-w-0">
+                <div className="truncate font-medium text-[var(--bf-sidebar-text)]">
+                  {status.user.display_name}
+                </div>
+                <div className="text-[10px] font-semibold text-[var(--bf-sidebar-muted)] truncate">
+                  {isReadOnly
+                    ? tr("Braugeselle · Nur Lesen", "Apprentice · Read-only")
+                    : tr("Braumeister", "Master Brewer")}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={logout}
                 title={dict.common.logout}
-                className="inline-flex items-center gap-1 text-[var(--bf-sidebar-muted)] hover:text-rose-500 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[var(--bf-sidebar-muted)] hover:text-rose-500 cursor-pointer shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -258,6 +267,17 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 md:p-7 max-w-[1480px] w-full mx-auto print:p-0 print:max-w-none">
+          {isReadOnly && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 dark:border-amber-800/80 bg-amber-50/90 dark:bg-amber-950/40 px-4 py-2 text-xs text-amber-950 dark:text-amber-200 print:hidden">
+              <span>
+                <strong>{tr("Braugesellen-Modus (Lesezugriff):", "Apprentice Mode (Read-Only):")}</strong>{" "}
+                {tr(
+                  "Du kannst alle Braudaten, Rezepte, Sude, Kalender, Verkostungen & Braurechner ansehen. Änderungen sind dem Braumeister vorbehalten (Design, Sprache & eigenes Passwort kannst du in den Einstellungen anpassen).",
+                  "You can view brewing data, recipes, brews, calendar, tastings & calculators. Editing is reserved for the Master Brewer (you can customize theme, language & your own password in Settings)."
+                )}
+              </span>
+            </div>
+          )}
           {children}
         </main>
       </div>

@@ -45,6 +45,7 @@ def create_access_token(
     user_id: int,
     username: str,
     is_admin: bool = True,
+    role: str = "braumeister",
     secret_key: str | None = None,
     expire_hours: int | None = None,
 ) -> str:
@@ -53,7 +54,13 @@ def create_access_token(
     header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     payload = _b64url_encode(
         json.dumps(
-            {"sub": str(user_id), "username": username, "is_admin": is_admin, "exp": exp},
+            {
+                "sub": str(user_id),
+                "username": username,
+                "is_admin": is_admin,
+                "role": role,
+                "exp": exp,
+            },
             separators=(",", ":"),
         ).encode()
     )

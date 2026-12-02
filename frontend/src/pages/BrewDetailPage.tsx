@@ -103,7 +103,7 @@ function serializeBrewPayload(d: BrewDetail) {
 
 export function BrewDetailPage() {
   const { dict, tr } = useI18n();
-  const { status } = useAuth();
+  const { status, isReadOnly } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const brewId = Number(id);
@@ -156,6 +156,7 @@ export function BrewDetailPage() {
   }
 
   const handlePatch = (patch: Partial<BrewDetail>) => {
+    if (isReadOnly) return;
     const next = { ...draft, ...patch };
     setDraft(next);
     setSaveError(null);
@@ -202,6 +203,7 @@ export function BrewDetailPage() {
               type="number"
               min={1}
               max={999999}
+              disabled={isReadOnly}
               value={draft.brew_number}
               onChange={(e) => {
                 const n = Number(e.target.value);
@@ -209,15 +211,17 @@ export function BrewDetailPage() {
                   handlePatch({ brew_number: n });
                 }
               }}
-              className="w-14 rounded bg-white/80 dark:bg-stone-900/70 px-1.5 py-0.5 text-xs font-bold tabular-nums text-amber-950 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              className="w-14 rounded bg-white/80 dark:bg-stone-900/70 px-1.5 py-0.5 text-xs font-bold tabular-nums text-amber-950 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-70"
             />
           </label>
           <Input
+            disabled={isReadOnly}
             value={draft.name}
             onChange={(e) => handlePatch({ name: e.target.value })}
             className="w-56 sm:w-64 font-bold text-base"
           />
           <Select
+            disabled={isReadOnly}
             value={draft.status}
             onChange={(e) => handlePatch({ status: e.target.value as BrewStatus })}
             className={`w-36 font-medium ${statusBadgeStyle(draft.status)}`}
@@ -240,36 +244,40 @@ export function BrewDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 mr-1">
-            {saveState === "saving" ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600" />
-                {tr("Auto-Save…", "Auto-saving…")}
-              </>
-            ) : (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                {tr("Gespeichert", "Saved")}
-              </>
-            )}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={async () => {
-              const rec = await promoteToRecipe.mutateAsync();
-              navigate(`/rezepte/${rec.id}`);
-            }}
-          >
-            <BookOpen className="h-3.5 w-3.5" /> {tr("Als Rezept speichern", "Save as Recipe")}
-          </Button>
+          {!isReadOnly && (
+            <>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 mr-1">
+                {saveState === "saving" ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600" />
+                    {tr("Auto-Save…", "Auto-saving…")}
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    {tr("Gespeichert", "Saved")}
+                  </>
+                )}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  const rec = await promoteToRecipe.mutateAsync();
+                  navigate(`/rezepte/${rec.id}`);
+                }}
+              >
+                <BookOpen className="h-3.5 w-3.5" /> {tr("Als Rezept speichern", "Save as Recipe")}
+              </Button>
+            </>
+          )}
           <Link
             to={`/sude/${draft.id}/steckbrief`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" /> {tr("Bier-Steckbrief", "Beer Profile")}
           </Link>
-          {draft.public_token && (
+          {!isReadOnly && draft.public_token && (
             <Button
               size="sm"
               variant="secondary"
@@ -392,12 +400,32 @@ export function BrewDetailPage() {
         ))}
       </div>
 
-      {tab === "brautag" && <BrewDayLiveTab draft={draft} onChange={handlePatch} />}
-      {tab === "rezept" && <RecipeEditorTab draft={draft} onChange={handlePatch} />}
-      {tab === "details" && <DetailsAndCostsTab draft={draft} onChange={handlePatch} isBrew />}
-      {tab === "maischplan" && <MashPlanTab draft={draft} onChange={handlePatch} />}
-      {tab === "wasser" && <WaterTab draft={draft} onChange={handlePatch} />}
-      {tab === "gaerung" && <FermentationTab draft={draft} onChange={handlePatch} />}
+      {tab === "brautag" && (
+        <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
+          <BrewDayLiveTab draft={draft} onChange={handlePatch} />
+        </fieldset>
+      )}
+      {tab === "rezept" && (
+        <RecipeEditorTab draft={draft} onChange={handlePatch} readOnly={isReadOnly} />
+      )}
+      {tab === "details" && (
+        <DetailsAndCostsTab draft={draft} onChange={handlePatch} isBrew readOnly={isReadOnly} />
+      )}
+      {tab === "maischplan" && (
+        <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
+          <MashPlanTab draft={draft} onChange={handlePatch} />
+        </fieldset>
+      )}
+      {tab === "wasser" && (
+        <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
+          <WaterTab draft={draft} onChange={handlePatch} />
+        </fieldset>
+      )}
+      {tab === "gaerung" && (
+        <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
+          <FermentationTab draft={draft} onChange={handlePatch} />
+        </fieldset>
+      )}
       {tab === "review" && <ReviewPanel review={calc.review} />}
 
       {/* Shareable Beer Profile QR-Code & Direct Link Modal */}

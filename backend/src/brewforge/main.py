@@ -6,7 +6,11 @@ from typing import Any
 from litestar import HttpMethod, Litestar, Request, Response, route
 from litestar.config.cors import CORSConfig
 from litestar.di import Provide
-from litestar.exceptions import NotAuthorizedException, NotFoundException
+from litestar.exceptions import (
+    NotAuthorizedException,
+    NotFoundException,
+    PermissionDeniedException,
+)
 from litestar.openapi import OpenAPIConfig
 from litestar.openapi.plugins import ScalarRenderPlugin, SwaggerRenderPlugin
 from litestar.response import File
@@ -33,6 +37,7 @@ from brewforge.api import (
 from brewforge.config import settings
 from brewforge.db.seed import seed_demo_data_if_empty
 from brewforge.db.session import DatabaseManager, db_manager
+from brewforge.models import User
 from brewforge.security import decode_access_token
 from brewforge.services.og_preview import build_og_metadata, inject_og_tags
 
@@ -50,6 +55,38 @@ def _is_protected_path(path: str) -> bool:
     if not path.startswith(("/api", "/mcp")):
         return False
     return not any(path == p or path.startswith(p) for p in PUBLIC_PREFIXES)
+
+
+def _is_braugeselle_allowed(method: str, path: str) -> bool:
+    """Strict read-only & privacy policy for the `braugeselle` role."""
+    norm = path.rstrip("/") or "/"
+    upper_method = method.upper()
+
+    # Blocked areas: CRM, MCP, user management, recipe JSON export, OpenBreweryDB & system mutations
+    if norm == "/api/crm" or norm.startswith("/api/crm/"):
+        return False
+    if norm == "/mcp" or norm.startswith("/mcp/"):
+        return False
+    if norm == "/api/auth/users" or norm.startswith("/api/auth/users/"):
+        return False
+    if norm.startswith("/api/recipes/") and norm.endswith("/export"):
+        return False
+    if norm.startswith("/api/brewery/openbrewerydb"):
+        return False
+    if norm.startswith("/api/system/") and norm != "/api/system/settings":
+        return False
+
+    if upper_method in ("GET", "HEAD", "OPTIONS"):
+        return True
+
+    # Stateless calculators & self-service password change are permitted for Braugeselle
+    if upper_method == "POST":
+        if norm.startswith("/api/calculators/"):
+            return True
+        if norm == "/api/auth/change-password":
+            return True
+
+    return False
 
 
 _STATIC_MIME_TYPES: dict[str, str] = {
@@ -150,15 +187,42 @@ def create_app(
 
     async def auth_before_request(request: Request[Any, Any, Any]) -> None:
         if not enforce_auth:
+            request.state.auth_role = "braumeister"
             return
         if not _is_protected_path(request.url.path):
             return
         header = request.headers.get("authorization", "")
         token = header[7:].strip() if header.lower().startswith("bearer ") else ""
         payload = decode_access_token(token) if token else None
-        if payload is None:
+        if payload is None or not payload.get("sub"):
             raise NotAuthorizedException(detail="Anmeldung erforderlich.")
+
+        try:
+            user_id = int(payload["sub"])
+        except (TypeError, ValueError) as exc:
+            raise NotAuthorizedException(detail="Ungültiges Sitzungstoken.") from exc
+
+        async with manager.session_factory() as auth_session:
+            user = await auth_session.get(User, user_id)
+
+        if user is None:
+            raise NotAuthorizedException(detail="Benutzerkonto nicht mehr aktiv.")
+
+        effective_role = (
+            "braumeister"
+            if (user.role == "braumeister" or user.is_admin)
+            else "braugeselle"
+        )
         request.state.auth_user = payload
+        request.state.auth_user_id = user.id
+        request.state.auth_role = effective_role
+
+        if effective_role != "braumeister" and not _is_braugeselle_allowed(
+            request.method, request.url.path
+        ):
+            raise PermissionDeniedException(
+                detail="Keine Berechtigung – diese Aktion erfordert die Rolle Braumeister."
+            )
 
     @asynccontextmanager
     async def lifespan(app: Litestar) -> AsyncGenerator[None, None]:

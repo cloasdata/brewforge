@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+UserRole = Literal["braumeister", "braugeselle"]
 
 
 class UserRead(BaseModel):
@@ -12,7 +15,21 @@ class UserRead(BaseModel):
     username: str
     display_name: str
     is_admin: bool
+    role: UserRole = "braumeister"
     created_at: datetime
+
+
+class UserCreateRequest(BaseModel):
+    username: str = Field(min_length=2, max_length=64)
+    password: str = Field(min_length=6, max_length=128)
+    display_name: str = Field(default="", max_length=120)
+    role: UserRole = "braugeselle"
+
+
+class UserUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    role: UserRole | None = None
+    password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 class AuthSetupRequest(BaseModel):

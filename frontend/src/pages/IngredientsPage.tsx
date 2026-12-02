@@ -11,6 +11,7 @@ import {
   useYeasts,
 } from "../api/hooks";
 import type { Hop, Malt, MiscIngredient, WaterProfile, Yeast } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatNum } from "../utils/brewing";
 import {
@@ -37,6 +38,7 @@ function matchesStockFilter(stock: number, lowThreshold: number, filter: StockFi
 
 export function IngredientsPage() {
   const { lang, dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const [tab, setTab] = useState<TabKey>("malts");
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
@@ -281,10 +283,12 @@ export function IngredientsPage() {
           >
             <Truck className="h-3.5 w-3.5" /> {dict.nav.suppliers} ({suppliers.length})
           </Link>
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            {tr("Eintrag hinzufügen", "Add Entry")}
-          </Button>
+          {!isReadOnly && (
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              {tr("Eintrag hinzufügen", "Add Entry")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -428,16 +432,20 @@ export function IngredientsPage() {
                         {formatNum(m.price_per_kg, 2)} €
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEdit(m as unknown as Record<string, unknown> & { id: number })}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => maltMut.remove.mutate(m.id)}>
-                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                        </Button>
+                        {!isReadOnly && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openEdit(m as unknown as Record<string, unknown> & { id: number })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => maltMut.remove.mutate(m.id)}>
+                              <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -507,16 +515,20 @@ export function IngredientsPage() {
                         {formatNum(h.price_per_100g, 2)} €
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEdit(h as unknown as Record<string, unknown> & { id: number })}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => hopMut.remove.mutate(h.id)}>
-                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                        </Button>
+                        {!isReadOnly && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openEdit(h as unknown as Record<string, unknown> & { id: number })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => hopMut.remove.mutate(h.id)}>
+                              <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -593,16 +605,20 @@ export function IngredientsPage() {
                         {formatNum(y.price_per_unit, 2)} €
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEdit(y as unknown as Record<string, unknown> & { id: number })}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => yeastMut.remove.mutate(y.id)}>
-                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                        </Button>
+                        {!isReadOnly && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openEdit(y as unknown as Record<string, unknown> & { id: number })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => yeastMut.remove.mutate(y.id)}>
+                              <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -659,16 +675,20 @@ export function IngredientsPage() {
                         {formatNum(m.price_per_unit, 3)} €/{m.unit}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEdit(m as unknown as Record<string, unknown> & { id: number })}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => miscMut.remove.mutate(m.id)}>
-                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                        </Button>
+                        {!isReadOnly && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openEdit(m as unknown as Record<string, unknown> & { id: number })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => miscMut.remove.mutate(m.id)}>
+                              <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -711,20 +731,24 @@ export function IngredientsPage() {
                       {formatNum(w.residual_alkalinity_dh, 1)} °dH
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => openEdit(w as unknown as Record<string, unknown> & { id: number })}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => waterMut.remove.mutate(w.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                      </Button>
+                      {!isReadOnly && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openEdit(w as unknown as Record<string, unknown> & { id: number })}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => waterMut.remove.mutate(w.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

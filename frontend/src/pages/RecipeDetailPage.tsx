@@ -14,6 +14,7 @@ import {
 import { ApiError, apiRequest } from "../api/client";
 import { useCreateBrewFromRecipe, useEquipment, useRecipe, useUpdateRecipe } from "../api/hooks";
 import type { RecipeDetail } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatDate, formatNum, reviewBadgeStyle, statusBadgeStyle } from "../utils/brewing";
 import {
@@ -84,6 +85,7 @@ function serializeRecipePayload(d: RecipeDetail) {
 
 export function RecipeDetailPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const recipeId = Number(id);
@@ -155,8 +157,10 @@ export function RecipeDetailPage() {
     URL.revokeObjectURL(url);
   };
 
+  const effectiveReadOnly = draft.is_locked || isReadOnly;
+
   const handlePatch = (patch: Partial<RecipeDetail>) => {
-    if (draft.is_locked) return;
+    if (effectiveReadOnly) return;
     const next = { ...draft, ...patch };
     setDraft(next);
     setSaveState("saving");
@@ -189,32 +193,35 @@ export function RecipeDetailPage() {
             {tr("Rezept", "Recipe")}
           </span>
           <Input
-            disabled={draft.is_locked}
+            disabled={effectiveReadOnly}
             value={draft.name}
             onChange={(e) => handlePatch({ name: e.target.value })}
-            className="w-56 sm:w-64 font-bold text-base disabled:bg-stone-100"
+            className="w-56 sm:w-64 font-bold text-base disabled:bg-stone-100 dark:disabled:bg-stone-800/60"
           />
           <Input
-            disabled={draft.is_locked}
+            disabled={effectiveReadOnly}
             value={draft.style}
             placeholder={tr("Bierstil", "Beer style")}
             onChange={(e) => handlePatch({ style: e.target.value })}
-            className="w-36 disabled:bg-stone-100"
+            className="w-36 disabled:bg-stone-100 dark:disabled:bg-stone-800/60"
           />
           <Input
-            disabled={draft.is_locked}
+            disabled={effectiveReadOnly}
             value={draft.version}
             placeholder="v1.0"
             onChange={(e) => handlePatch({ version: e.target.value })}
-            className="w-16 text-center disabled:bg-stone-100"
+            className="w-16 text-center disabled:bg-stone-100 dark:disabled:bg-stone-800/60"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500">
-            {draft.is_locked ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-amber-900 font-semibold">
-                <Lock className="h-3 w-3" /> {tr("Schreibgeschützt", "Read-only")}
+            {effectiveReadOnly ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2.5 py-0.5 text-amber-900 dark:text-amber-300 font-semibold">
+                <Lock className="h-3 w-3" />{" "}
+                {isReadOnly
+                  ? tr("Nur Lesen", "Read-only")
+                  : tr("Schreibgeschützt", "Read-only")}
               </span>
             ) : saveState === "saving" ? (
               <>
@@ -228,56 +235,62 @@ export function RecipeDetailPage() {
               </>
             )}
           </span>
-          <Button
-            size="sm"
-            variant={draft.is_locked ? "primary" : "secondary"}
-            onClick={handleToggleLock}
-            title={
-              draft.is_locked
-                ? tr("Rezept entsperren", "Unlock recipe")
-                : tr("Rezept gegen versehentliche Änderungen sperren", "Lock recipe against accidental edits")
-            }
-          >
-            {draft.is_locked ? (
-              <>
-                <Unlock className="h-3.5 w-3.5" /> {tr("Entsperren", "Unlock")}
-              </>
-            ) : (
-              <>
-                <Lock className="h-3.5 w-3.5" /> {tr("Sperren", "Lock")}
-              </>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={handleExport}
-            title={tr("Rezept als JSON-Datei exportieren", "Export recipe as JSON file")}
-          >
-            <Download className="h-3.5 w-3.5" /> {tr("Export", "Export")}
-          </Button>
+          {!isReadOnly && (
+            <>
+              <Button
+                size="sm"
+                variant={draft.is_locked ? "primary" : "secondary"}
+                onClick={handleToggleLock}
+                title={
+                  draft.is_locked
+                    ? tr("Rezept entsperren", "Unlock recipe")
+                    : tr("Rezept gegen versehentliche Änderungen sperren", "Lock recipe against accidental edits")
+                }
+              >
+                {draft.is_locked ? (
+                  <>
+                    <Unlock className="h-3.5 w-3.5" /> {tr("Entsperren", "Unlock")}
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5" /> {tr("Sperren", "Lock")}
+                  </>
+                )}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleExport}
+                title={tr("Rezept als JSON-Datei exportieren", "Export recipe as JSON file")}
+              >
+                <Download className="h-3.5 w-3.5" /> {tr("Export", "Export")}
+              </Button>
+            </>
+          )}
           <Link
             to={`/rezepte/${draft.id}/steckbrief`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-600" /> {tr("Steckbrief", "Beer Profile")}
           </Link>
-          <Button
-            size="sm"
-            onClick={() => {
-              setBrewLaunchError(null);
-              setBrewLaunch({
-                brew_number: "",
-                name: draft.name,
-                target_volume_l: String(draft.target_volume_l),
-                equipment_id: draft.equipment_id ? String(draft.equipment_id) : "",
-                planned_date: new Date().toISOString().slice(0, 10),
-              });
-              setBrewModalOpen(true);
-            }}
-          >
-            <Beer className="h-3.5 w-3.5" /> {tr("Sud brauen", "Brew Batch")}
-          </Button>
+          {!isReadOnly && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setBrewLaunchError(null);
+                setBrewLaunch({
+                  brew_number: "",
+                  name: draft.name,
+                  target_volume_l: String(draft.target_volume_l),
+                  equipment_id: draft.equipment_id ? String(draft.equipment_id) : "",
+                  planned_date: new Date().toISOString().slice(0, 10),
+                });
+                setBrewModalOpen(true);
+              }}
+            >
+              <Beer className="h-3.5 w-3.5" /> {tr("Sud brauen", "Brew Batch")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -377,20 +390,20 @@ export function RecipeDetailPage() {
       </div>
 
       {tab === "rezept" && (
-        <RecipeEditorTab draft={draft} onChange={handlePatch} readOnly={draft.is_locked} />
+        <RecipeEditorTab draft={draft} onChange={handlePatch} readOnly={effectiveReadOnly} />
       )}
       {tab === "details" && (
-        <DetailsAndCostsTab draft={draft} onChange={handlePatch} readOnly={draft.is_locked} />
+        <DetailsAndCostsTab draft={draft} onChange={handlePatch} readOnly={effectiveReadOnly} />
       )}
       {tab === "maischplan" && (
-        <div className={draft.is_locked ? "pointer-events-none opacity-80" : ""}>
+        <fieldset disabled={effectiveReadOnly} className={effectiveReadOnly ? "opacity-90" : ""}>
           <MashPlanTab draft={draft} onChange={handlePatch} />
-        </div>
+        </fieldset>
       )}
       {tab === "wasser" && (
-        <div className={draft.is_locked ? "pointer-events-none opacity-80" : ""}>
+        <fieldset disabled={effectiveReadOnly} className={effectiveReadOnly ? "opacity-90" : ""}>
           <WaterTab draft={draft} onChange={handlePatch} />
-        </div>
+        </fieldset>
       )}
       {tab === "review" && <ReviewPanel review={calc.review} />}
       {tab === "sude" && (

@@ -1,6 +1,6 @@
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from litestar import Controller, delete, get, patch, post
+from litestar import Controller, Request, delete, get, patch, post
 from litestar.exceptions import NotFoundException
 from litestar.status_codes import HTTP_200_OK, HTTP_201_CREATED
 from sqlalchemy import select
@@ -52,11 +52,21 @@ class BrewsController(Controller):
         return brew_service.to_brew_detail(brew)
 
     @get("/{brew_id:int}")
-    async def get_brew(self, session: AsyncSession, brew_id: int) -> BrewDetailRead:
+    async def get_brew(
+        self,
+        request: Request[Any, Any, Any],
+        session: AsyncSession,
+        brew_id: int,
+    ) -> BrewDetailRead:
         brew = await session.get(Brew, brew_id)
         if brew is None:
             raise NotFoundException(detail="Sud nicht gefunden.")
-        return brew_service.to_brew_detail(brew)
+        detail = brew_service.to_brew_detail(brew)
+        if getattr(request.state, "auth_role", "braumeister") != "braumeister":
+            # Never expose bottle QR bypass keys or secret rating answers to non-master roles
+            detail.rating_qr_key = ""
+            detail.rating_challenge_answer = ""
+        return detail
 
     @patch("/{brew_id:int}")
     async def update_brew(

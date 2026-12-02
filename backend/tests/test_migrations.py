@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from brewforge.db.session import DatabaseManager
-from brewforge.models import AppSettings, Brew, Equipment, Recipe, Yeast
+from brewforge.models import AppSettings, Brew, Equipment, Recipe, User, Yeast
 from brewforge.services.calculation_service import compute_calculations
 
 
@@ -23,6 +23,18 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
     # Legacy schemas BEFORE vessel geometry, water blending, recipe carbonation, KBH2 mash steps & brew start num
     cur.executescript(
         """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username VARCHAR(80) NOT NULL UNIQUE,
+            display_name VARCHAR(120) NOT NULL DEFAULT '',
+            password_hash VARCHAR(255) NOT NULL,
+            is_admin BOOLEAN NOT NULL DEFAULT 1,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO users (username, display_name, password_hash, is_admin)
+        VALUES ('master', 'Braumeister Prod', 'scrypt$dummy$dummy', 1);
+
         CREATE TABLE app_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             crm_enabled BOOLEAN NOT NULL DEFAULT 0,
@@ -253,5 +265,10 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             yeast = (await session.execute(select(Yeast))).scalar_one()
             assert yeast.name == "Saflager W-34/70"
             assert yeast.aroma_profile == ""
+
+            user = (await session.execute(select(User))).scalar_one()
+            assert user.username == "master"
+            assert user.role == "braumeister"
+            assert user.is_admin is True
     finally:
         await dm.dispose()

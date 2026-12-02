@@ -10,6 +10,7 @@ import {
   useWaterProfiles,
 } from "../api/hooks";
 import type { BrewStatus } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatDate, formatNum, statusBadgeStyle } from "../utils/brewing";
 import {
@@ -24,6 +25,7 @@ import {
 
 export function BrewsPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState("alle");
   const [search, setSearch] = useState("");
@@ -100,17 +102,19 @@ export function BrewsPage() {
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link
-            to="/rezepte"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3.5 py-2 text-sm font-medium text-stone-800 dark:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-700"
-          >
-            <BookOpen className="h-4 w-4 text-amber-600" /> {tr("Aus Rezept brauen", "Brew from Recipe")}
-          </Link>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> {tr("Freier Sud", "Custom Brew")}
-          </Button>
-        </div>
+        {!isReadOnly && (
+          <div className="flex items-center gap-2">
+            <Link
+              to="/rezepte"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3.5 py-2 text-sm font-medium text-stone-800 dark:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-700"
+            >
+              <BookOpen className="h-4 w-4 text-amber-600" /> {tr("Aus Rezept brauen", "Brew from Recipe")}
+            </Link>
+            <Button onClick={() => { setCreateError(null); setCreateOpen(true); }}>
+              <Plus className="h-4 w-4" /> {tr("Freier Sud", "Custom Brew")}
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -253,25 +257,27 @@ export function BrewsPage() {
                   >
                     <Printer className="h-3.5 w-3.5" />
                   </Link>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title={tr("Sud löschen", "Delete brew")}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          tr(
-                            `Sud #${b.brew_number} „${b.name}“ wirklich löschen?`,
-                            `Really delete brew #${b.brew_number} "${b.name}"?`
+                  {!isReadOnly && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={tr("Sud löschen", "Delete brew")}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            tr(
+                              `Sud #${b.brew_number} „${b.name}“ wirklich löschen?`,
+                              `Really delete brew #${b.brew_number} "${b.name}"?`
+                            )
                           )
-                        )
-                      ) {
-                        deleteBrew.mutate(b.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                  </Button>
+                        ) {
+                          deleteBrew.mutate(b.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                    </Button>
+                  )}
                   <Link
                     to={`/sude/${b.id}`}
                     className="rounded-lg bg-stone-900 dark:bg-stone-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-stone-800 dark:hover:bg-stone-600"

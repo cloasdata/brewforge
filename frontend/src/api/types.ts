@@ -26,12 +26,14 @@ export type Severity = "ok" | "hinweis" | "warnung";
 export type EnergySource = "strom" | "fluessiggas" | "festbrennstoff";
 export type RatingVerificationMode = "label_or_qr" | "qr_only" | "open" | "closed";
 export type RatingChallengeType = "lot" | "best_before" | "bottled_date" | "custom";
+export type UserRole = "braumeister" | "braugeselle";
 
 export interface UserInfo {
   id: number;
   username: string;
   display_name: string;
   is_admin: boolean;
+  role: UserRole;
   created_at: string;
 }
 

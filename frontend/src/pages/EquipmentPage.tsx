@@ -7,6 +7,7 @@ import {
   useUpdateEquipment,
 } from "../api/hooks";
 import type { EnergySource, Equipment } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatNum } from "../utils/brewing";
 import { Button, Card, CardHeader, Field, Input, Modal, Select } from "../components/ui/primitives";
@@ -43,6 +44,7 @@ const EMPTY_EQ = {
 
 export function EquipmentPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const { data: items = [], isLoading } = useEquipment();
   const createEq = useCreateEquipment();
   const updateEq = useUpdateEquipment();
@@ -123,9 +125,11 @@ export function EquipmentPage() {
             )}
           </p>
         </div>
-        <Button onClick={openNew}>
-          <Plus className="h-4 w-4" /> {tr("Neue Anlage", "New System")}
-        </Button>
+        {!isReadOnly && (
+          <Button onClick={openNew}>
+            <Plus className="h-4 w-4" /> {tr("Neue Anlage", "New System")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -162,27 +166,31 @@ export function EquipmentPage() {
                           <Ruler className="h-3.5 w-3.5" /> {tr("Peiltabelle", "Dipstick")}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(eq)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              tr(
-                                `Anlage "${eq.name}" wirklich löschen?`,
-                                `Really delete system "${eq.name}"?`
-                              )
-                            )
-                          ) {
-                            deleteEq.mutate(eq.id);
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                      </Button>
+                      {!isReadOnly && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(eq)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  tr(
+                                    `Anlage "${eq.name}" wirklich löschen?`,
+                                    `Really delete system "${eq.name}"?`
+                                  )
+                                )
+                              ) {
+                                deleteEq.mutate(eq.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   }
                 />

@@ -23,6 +23,8 @@ import type {
   RecipeSummary,
   Supplier,
   TastingSession,
+  UserInfo,
+  UserRole,
   WaterProfile,
   Yeast,
 } from "./types";
@@ -467,6 +469,57 @@ export const useChangePassword = () =>
       }),
   });
 
+export const useUsers = (enabled = true) =>
+  useQuery({
+    queryKey: ["auth-users"],
+    queryFn: () => apiRequest<UserInfo[]>("/api/auth/users"),
+    enabled,
+  });
+
+export const useCreateUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      username: string;
+      display_name: string;
+      password: string;
+      role: UserRole;
+    }) =>
+      apiRequest<UserInfo>("/api/auth/users", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["auth-users"] }),
+  });
+};
+
+export const useUpdateUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: { display_name?: string; role?: UserRole; password?: string };
+    }) =>
+      apiRequest<UserInfo>(`/api/auth/users/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["auth-users"] }),
+  });
+};
+
+export const useDeleteUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiRequest<void>(`/api/auth/users/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["auth-users"] }),
+  });
+};
+
 export const usePublicLanding = () =>
   useQuery({
     queryKey: ["public-landing"],
@@ -610,7 +663,7 @@ export const useUpdateAppSettings = () => {
 };
 
 // --- Open Brewery DB ---
-export const useOpenBreweryDb = (checkRemote = false) =>
+export const useOpenBreweryDb = (checkRemote = false, enabled = true) =>
   useQuery({
     queryKey: ["openbrewerydb", checkRemote],
     queryFn: () =>
@@ -618,6 +671,7 @@ export const useOpenBreweryDb = (checkRemote = false) =>
         `/api/brewery/openbrewerydb?check_remote=${checkRemote ? "true" : "false"}`
       ),
     staleTime: 30_000,
+    enabled,
   });
 
 // --- Brew Calendar ---

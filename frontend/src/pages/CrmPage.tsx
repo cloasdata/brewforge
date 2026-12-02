@@ -12,6 +12,7 @@ import {
   useUpdateAppSettings,
 } from "../api/hooks";
 import type { Customer, CustomerType, Order, OrderStatus } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatDate, formatNum } from "../utils/brewing";
 import { Button, Card, Field, Input, Modal, Select } from "../components/ui/primitives";
@@ -22,9 +23,10 @@ function defaultDueDate(): string {
 
 export function CrmPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const { data: appSettings } = useAppSettings();
   const updateSettings = useUpdateAppSettings();
-  const crmEnabled = Boolean(appSettings?.crm_enabled);
+  const crmEnabled = !isReadOnly && Boolean(appSettings?.crm_enabled);
 
   const [tab, setTab] = useState<"orders" | "customers">("orders");
   const { data: customers = [] } = useCustomers(crmEnabled);
@@ -62,6 +64,23 @@ export function CrmPage() {
     price_eur: "0",
     notes: "",
   });
+
+  if (isReadOnly) {
+    return (
+      <Card className="p-8 text-center space-y-2 max-w-lg mx-auto my-8">
+        <Users className="h-9 w-9 text-stone-400 mx-auto" />
+        <h1 className="text-lg font-bold text-stone-900 dark:text-stone-100">
+          {tr("CRM nur für Braumeister", "CRM Restricted to Master Brewer")}
+        </h1>
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          {tr(
+            "Kunden- und Bestelldaten sind im Braugesellen-Modus ausgeblendet.",
+            "Customer and order data are hidden in Apprentice mode."
+          )}
+        </p>
+      </Card>
+    );
+  }
 
   if (appSettings && !crmEnabled) {
     return (

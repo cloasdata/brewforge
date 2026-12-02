@@ -294,17 +294,19 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
                 "Scannable on bottle labels or tap handles – no login required and keeps recipe details private"
               )}
               action={
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={brew.is_public_profile}
-                    onChange={(e) =>
-                      onChange({ is_public_profile: e.target.checked } as unknown as Partial<T>)
-                    }
-                    className="accent-amber-600"
-                  />
-                  {tr("Öffentlich freigeben", "Share publicly")}
-                </label>
+                !readOnly ? (
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={brew.is_public_profile}
+                      onChange={(e) =>
+                        onChange({ is_public_profile: e.target.checked } as unknown as Partial<T>)
+                      }
+                      className="accent-amber-600"
+                    />
+                    {tr("Öffentlich freigeben", "Share publicly")}
+                  </label>
+                ) : undefined
               }
             />
             <div className="p-5 space-y-5">
@@ -330,18 +332,20 @@ export function DetailsAndCostsTab<T extends BrewableEntity>({
                   <div className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono text-stone-600 dark:text-stone-300 truncate">
                     {shareLinkUrl}
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeQrUnlockInLink}
-                      onChange={(e) => setIncludeQrUnlockInLink(e.target.checked)}
-                      className="accent-amber-600"
-                    />
-                    {tr(
-                      "Link mit direkter Bewertungs-Freigabe (wie QR-Scan)",
-                      "Include direct rating unlock in link (same as QR scan)"
-                    )}
-                  </label>
+                  {!readOnly && (
+                    <label className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeQrUnlockInLink}
+                        onChange={(e) => setIncludeQrUnlockInLink(e.target.checked)}
+                        className="accent-amber-600"
+                      />
+                      {tr(
+                        "Link mit direkter Bewertungs-Freigabe (wie QR-Scan)",
+                        "Include direct rating unlock in link (same as QR scan)"
+                      )}
+                    </label>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"

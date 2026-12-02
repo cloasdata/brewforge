@@ -1,12 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest, getAuthToken, setAuthToken } from "../api/client";
-import type { AuthStatus, AuthTokenResponse } from "../api/types";
+import type { AuthStatus, AuthTokenResponse, UserRole } from "../api/types";
 
 interface AuthContextValue {
   status: AuthStatus | null;
   isLoading: boolean;
   token: string | null;
+  role: UserRole;
+  isMaster: boolean;
+  isReadOnly: boolean;
   login: (username: string, password: string) => Promise<void>;
   setup: (payload: {
     username: string;
@@ -91,8 +94,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshStatus();
   };
 
+  const role: UserRole =
+    !status?.auth_enabled ||
+    status.user?.role === "braumeister" ||
+    Boolean(status.user?.is_admin)
+      ? "braumeister"
+      : "braugeselle";
+  const isMaster = role === "braumeister";
+  const isReadOnly = Boolean(status?.auth_enabled && status?.authenticated && !isMaster);
+
   return (
-    <AuthContext.Provider value={{ status, isLoading, token, login, setup, logout, refreshStatus }}>
+    <AuthContext.Provider
+      value={{ status, isLoading, token, role, isMaster, isReadOnly, login, setup, logout, refreshStatus }}
+    >
       {children}
     </AuthContext.Provider>
   );

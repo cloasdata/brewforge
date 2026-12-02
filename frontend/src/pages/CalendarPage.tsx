@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useBrews, useCalendar, useCalendarMutations, useRecipes } from "../api/hooks";
 import type { CalendarEvent, CalendarEventType, CalendarTimelineItem } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatDate, formatNum } from "../utils/brewing";
 import { Button, Card, CardHeader, Field, Input, Modal, Select } from "../components/ui/primitives";
@@ -44,6 +45,7 @@ function toIsoDate(d: Date): string {
 
 export function CalendarPage() {
   const { lang, dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const { data, isLoading } = useCalendar();
   const { data: recipes = [] } = useRecipes();
   const { data: brews = [] } = useBrews();
@@ -215,9 +217,11 @@ export function CalendarPage() {
             )}
           </p>
         </div>
-        <Button onClick={openNewEvent}>
-          <Plus className="h-4 w-4" /> {tr("Termin / Fest eintragen", "Add Event / Celebration")}
-        </Button>
+        {!isReadOnly && (
+          <Button onClick={openNewEvent}>
+            <Plus className="h-4 w-4" /> {tr("Termin / Fest eintragen", "Add Event / Celebration")}
+          </Button>
+        )}
       </div>
 
       {/* Active Brew Reminders */}
@@ -456,33 +460,35 @@ export function CalendarPage() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="secondary" onClick={() => openFeedback(ev)}>
-                    <MessageSquareHeart className="h-3.5 w-3.5 text-amber-600" />{" "}
-                    {tr("Verbrauch & Feedback", "Consumption & Feedback")}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => openEditEvent(ev)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          tr(
-                            `Termin „${ev.title}“ wirklich löschen?`,
-                            `Really delete event "${ev.title}"?`
+                {!isReadOnly && (
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={() => openFeedback(ev)}>
+                      <MessageSquareHeart className="h-3.5 w-3.5 text-amber-600" />{" "}
+                      {tr("Verbrauch & Feedback", "Consumption & Feedback")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => openEditEvent(ev)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            tr(
+                              `Termin „${ev.title}“ wirklich löschen?`,
+                              `Really delete event "${ev.title}"?`
+                            )
                           )
-                        )
-                      ) {
-                        calMut.remove.mutate(ev.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                  </Button>
-                </div>
+                        ) {
+                          calMut.remove.mutate(ev.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                    </Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

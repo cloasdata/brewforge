@@ -40,7 +40,7 @@ export function TastingsPage() {
   const { lang, dict, tr } = useI18n();
   const { data: sessions = [], isLoading } = useTastings();
   const { data: brews = [] } = useBrews();
-  const { status } = useAuth();
+  const { status, isReadOnly } = useAuth();
   const mut = useTastingMutations();
 
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
@@ -160,9 +160,11 @@ export function TastingsPage() {
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer className="h-4 w-4" /> {tr("Bericht drucken", "Print Report")}
           </Button>
-          <Button onClick={() => setSessionModalOpen(true)}>
-            <Plus className="h-4 w-4" /> {tr("Neue Verkostung", "New Tasting")}
-          </Button>
+          {!isReadOnly && (
+            <Button onClick={() => setSessionModalOpen(true)}>
+              <Plus className="h-4 w-4" /> {tr("Neue Verkostung", "New Tasting")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -224,7 +226,7 @@ export function TastingsPage() {
                           tr("Offene Verkostung", "Open Tasting")
                         )}
                       </span>
-                      {s.is_blind && (
+                      {!isReadOnly && s.is_blind && (
                         <Button
                           size="sm"
                           variant={hideIdentity ? "primary" : "secondary"}
@@ -262,27 +264,31 @@ export function TastingsPage() {
                       >
                         <FileText className="h-3.5 w-3.5" /> {tr("Zettel drucken", "Print Ballots")}
                       </Link>
-                      <Button size="sm" variant="secondary" onClick={() => openAddEntry(s)}>
-                        <Plus className="h-3.5 w-3.5" /> {tr("Bewertung", "Rating")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              tr(
-                                `Verkostung „${s.title}“ wirklich löschen?`,
-                                `Really delete tasting "${s.title}"?`
-                              )
-                            )
-                          ) {
-                            mut.deleteSession.mutate(s.id);
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                      </Button>
+                      {!isReadOnly && (
+                        <>
+                          <Button size="sm" variant="secondary" onClick={() => openAddEntry(s)}>
+                            <Plus className="h-3.5 w-3.5" /> {tr("Bewertung", "Rating")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  tr(
+                                    `Verkostung „${s.title}“ wirklich löschen?`,
+                                    `Really delete tasting "${s.title}"?`
+                                  )
+                                )
+                              ) {
+                                mut.deleteSession.mutate(s.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   }
                 />
@@ -375,13 +381,15 @@ export function TastingsPage() {
                               {e.notes && <div className="text-stone-500 dark:text-stone-400">{e.notes}</div>}
                             </td>
                             <td className="px-3 py-3 text-right print:hidden">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => mut.deleteEntry.mutate({ sessionId: s.id, entryId: e.id })}
-                              >
-                                <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                              </Button>
+                              {!isReadOnly && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => mut.deleteEntry.mutate({ sessionId: s.id, entryId: e.id })}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                                </Button>
+                              )}
                             </td>
                           </tr>
                         ))

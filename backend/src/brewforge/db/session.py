@@ -117,6 +117,14 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
         sync_conn,
         inspector,
         tables,
+        "users",
+        [("role", "VARCHAR(24) NOT NULL DEFAULT 'braumeister'")],
+    )
+
+    _add_missing_columns(
+        sync_conn,
+        inspector,
+        tables,
         "app_settings",
         [
             ("landing_show_brewery", "BOOLEAN NOT NULL DEFAULT TRUE"),

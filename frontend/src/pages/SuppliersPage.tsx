@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Globe, Mail, Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
 import { useSupplierMutations, useSuppliers } from "../api/hooks";
 import type { Supplier } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { Button, Card, Field, Input, Modal } from "../components/ui/primitives";
 
@@ -16,6 +17,7 @@ const EMPTY_SUPPLIER = {
 
 export function SuppliersPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const { data: suppliers = [], isLoading } = useSuppliers();
   const supplierMut = useSupplierMutations();
 
@@ -87,9 +89,11 @@ export function SuppliersPage() {
               className="pl-9"
             />
           </div>
-          <Button onClick={openNew}>
-            <Plus className="h-4 w-4" /> {tr("Neuer Lieferant", "New Supplier")}
-          </Button>
+          {!isReadOnly && (
+            <Button onClick={openNew}>
+              <Plus className="h-4 w-4" /> {tr("Neuer Lieferant", "New Supplier")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -124,29 +128,31 @@ export function SuppliersPage() {
                       <div className="text-xs text-stone-500 dark:text-stone-400">{s.country}</div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            tr(
-                              `Lieferant "${s.name}" wirklich löschen?`,
-                              `Really delete supplier "${s.name}"?`
+                  {!isReadOnly && (
+                    <div className="flex items-center gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              tr(
+                                `Lieferant "${s.name}" wirklich löschen?`,
+                                `Really delete supplier "${s.name}"?`
+                              )
                             )
-                          )
-                        ) {
-                          supplierMut.remove.mutate(s.id);
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                    </Button>
-                  </div>
+                          ) {
+                            supplierMut.remove.mutate(s.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {s.notes && (

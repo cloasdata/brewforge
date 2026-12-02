@@ -12,6 +12,7 @@ import {
   useWaterProfiles,
 } from "../api/hooks";
 import type { IbuMode, OgMode, RecipeSummary } from "../api/types";
+import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatNum, reviewBadgeStyle } from "../utils/brewing";
 import {
@@ -26,6 +27,7 @@ import {
 
 export function RecipesPage() {
   const { dict, tr } = useI18n();
+  const { isReadOnly } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -146,18 +148,22 @@ export function RecipesPage() {
               className="pl-9"
             />
           </div>
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-2 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 cursor-pointer">
-            <Upload className="h-4 w-4" /> {tr("Import (.json)", "Import (.json)")}
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-          </label>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> {tr("Neues Rezept", "New Recipe")}
-          </Button>
+          {!isReadOnly && (
+            <>
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-2 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 cursor-pointer">
+                <Upload className="h-4 w-4" /> {tr("Import (.json)", "Import (.json)")}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+              </label>
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" /> {tr("Neues Rezept", "New Recipe")}
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -262,45 +268,55 @@ export function RecipesPage() {
               </div>
 
               <div className="flex items-center justify-between border-t border-stone-100 dark:border-stone-800 px-5 py-3">
-                <Button size="sm" onClick={() => openBrewFromRecipe(r)}>
-                  <Beer className="h-3.5 w-3.5" /> {tr("Sud brauen", "Brew Batch")}
-                </Button>
+                {!isReadOnly ? (
+                  <Button size="sm" onClick={() => openBrewFromRecipe(r)}>
+                    <Beer className="h-3.5 w-3.5" /> {tr("Sud brauen", "Brew Batch")}
+                  </Button>
+                ) : (
+                  <span className="text-xs text-stone-400">
+                    {tr("Nur Lesen", "Read-only")}
+                  </span>
+                )}
                 <div className="flex items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title={tr("Rezept duplizieren", "Duplicate recipe")}
-                    onClick={async () => {
-                      const copy = await cloneRecipe.mutateAsync(r.id);
-                      navigate(`/rezepte/${copy.id}`);
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title={tr("Rezept löschen", "Delete recipe")}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          tr(
-                            `Rezept "${r.name}" löschen? (Bestehende Sude bleiben erhalten.)`,
-                            `Delete recipe "${r.name}"? (Existing brews will be preserved.)`
-                          )
-                        )
-                      ) {
-                        deleteRecipe.mutate(r.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                  </Button>
+                  {!isReadOnly && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title={tr("Rezept duplizieren", "Duplicate recipe")}
+                        onClick={async () => {
+                          const copy = await cloneRecipe.mutateAsync(r.id);
+                          navigate(`/rezepte/${copy.id}`);
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title={tr("Rezept löschen", "Delete recipe")}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              tr(
+                                `Rezept "${r.name}" löschen? (Bestehende Sude bleiben erhalten.)`,
+                                `Delete recipe "${r.name}"? (Existing brews will be preserved.)`
+                              )
+                            )
+                          ) {
+                            deleteRecipe.mutate(r.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    </>
+                  )}
                   <Link
                     to={`/rezepte/${r.id}`}
                     className="rounded-lg bg-stone-900 dark:bg-stone-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-stone-800 dark:hover:bg-stone-600"
                   >
-                    {dict.common.edit}
+                    {isReadOnly ? dict.common.open : dict.common.edit}
                   </Link>
                 </div>
               </div>
