@@ -4,9 +4,12 @@ import {
   ArrowRight,
   Beer,
   CalendarClock,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Github,
   Globe,
+  History,
   Languages,
   Lock,
   LogIn,
@@ -32,6 +35,8 @@ export function LoginPage() {
   const { data: landing } = usePublicLanding();
 
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [showAllArchive, setShowAllArchive] = useState(false);
   const [username, setUsername] = useState(isSetup ? "braumeister" : "");
   const [displayName, setDisplayName] = useState(tr("Braumeister", "Head Brewer"));
   const [password, setPassword] = useState("");
@@ -83,7 +88,9 @@ export function LoginPage() {
   const showBrewery = landing ? landing.show_brewery : true;
   const showAbout = landing ? landing.show_about : true;
   const showBrews = landing ? landing.show_brews : false;
-  const hasLandingContent = !isSetup && (showBrewery || showAbout || showBrews);
+  const showHistoricalBrews = landing ? landing.show_historical_brews : false;
+  const hasLandingContent =
+    !isSetup && (showBrewery || showAbout || showBrews || showHistoricalBrews);
   const githubUrl = landing?.github_url || "https://github.com/cloasdata/brewforge";
 
   const authForm = (
@@ -250,6 +257,10 @@ export function LoginPage() {
   const brewery = landing?.brewery;
   const readyBrews = landing?.ready_brews ?? [];
   const upcomingBrews = landing?.upcoming_brews ?? [];
+  const historicalBrews = landing?.historical_brews ?? [];
+  const hasCurrentBrews = showBrews && (readyBrews.length > 0 || upcomingBrews.length > 0);
+  const isArchiveExpanded = archiveOpen || !hasCurrentBrews;
+  const visibleHistoricalBrews = showAllArchive ? historicalBrews : historicalBrews.slice(0, 6);
   const brandLogo = (showBrewery && brewery?.logo_data_url) || "/brewforge-logo.jpg";
   const brandTitle = (showBrewery && brewery?.name) || "BrewForge";
 
@@ -452,6 +463,119 @@ export function LoginPage() {
                     </Link>
                   ))}
                 </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 2b. Optional Historical Brews Archive (Consumed — zero recipe secrets!) */}
+        {showHistoricalBrews && historicalBrews.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-stone-500 dark:text-stone-400" />
+                <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">
+                  {tr("Historische Sude", "Historical Brews")}
+                </h2>
+                <span className="rounded-full bg-stone-200/80 dark:bg-stone-800 px-2 py-0.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300 tabular-nums">
+                  {historicalBrews.length}
+                </span>
+              </div>
+              {hasCurrentBrews && (
+                <button
+                  type="button"
+                  onClick={() => setArchiveOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                >
+                  {isArchiveExpanded ? (
+                    <>
+                      {tr("Archiv ausblenden", "Hide archive")}
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      {tr("Historische Sude anzeigen", "Show historical brews")}
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {isArchiveExpanded && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {visibleHistoricalBrews.map((b) => (
+                    <Link
+                      key={b.public_token}
+                      to={`/p/${b.public_token}`}
+                      className="group rounded-2xl border border-stone-200/80 dark:border-stone-800 bg-white/80 dark:bg-stone-900/75 p-4 shadow-xs hover:border-stone-400 dark:hover:border-stone-600 transition-colors flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[11px] font-bold text-stone-400 dark:text-stone-500 tabular-nums shrink-0">
+                              #{b.brew_number}
+                            </span>
+                            <span
+                              className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${statusBadgeStyle(
+                                b.status
+                              )}`}
+                            >
+                              {dict.status[b.status]}
+                            </span>
+                          </div>
+                          <BeerColorBadge
+                            ebc={b.color_ebc}
+                            ebcMin={b.color_ebc_min}
+                            ebcMax={b.color_ebc_max}
+                            size="sm"
+                          />
+                        </div>
+                        <div className="font-bold text-stone-800 dark:text-stone-200 group-hover:underline">
+                          {b.name}
+                        </div>
+                        {b.style && (
+                          <div className="text-xs text-stone-500 dark:text-stone-400">{b.style}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800 pt-2.5 tabular-nums">
+                        <span>
+                          {formatNum(b.abv_pct, 1)} % vol · {formatNum(b.total_ibu, 0)} IBU
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-medium text-stone-600 dark:text-stone-300">
+                          {b.brewed_at ? formatDate(b.brewed_at) : tr("Steckbrief", "Profile")}
+                          <ArrowRight className="h-3 w-3" />
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+
+                {historicalBrews.length > 6 && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllArchive((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                    >
+                      {showAllArchive ? (
+                        <>
+                          {tr("Weniger anzeigen", "Show fewer")}
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          {tr(
+                            `Alle ${historicalBrews.length} historischen Sude anzeigen`,
+                            `Show all ${historicalBrews.length} historical brews`
+                          )}
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>

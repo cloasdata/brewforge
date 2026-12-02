@@ -230,6 +230,7 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
         async with dm.session_factory() as session:
             app_s = (await session.execute(select(AppSettings))).scalar_one()
             assert app_s.wizard_completed is True
+            assert app_s.landing_show_historical_brews is False
             assert app_s.brew_number_start == 1
             assert app_s.brew_number_start_locked is False
 

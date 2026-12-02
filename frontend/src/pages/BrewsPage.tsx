@@ -36,6 +36,7 @@ export function BrewsPage() {
     { key: "geplant", label: dict.status.geplant },
     { key: "brautag", label: dict.status.brautag },
     { key: "gaerung", label: dict.status.gaerung },
+    { key: "reifung", label: dict.status.reifung },
     { key: "abgefuellt", label: dict.status.abgefuellt },
     { key: "verbraucht", label: dict.status.verbraucht },
   ];

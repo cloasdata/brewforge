@@ -79,7 +79,8 @@ class PublicController(Controller):
 
         ready_brews: list[PublicLandingBrewItem] = []
         upcoming_brews: list[PublicLandingBrewItem] = []
-        if app_settings.landing_show_brews:
+        historical_brews: list[PublicLandingBrewItem] = []
+        if app_settings.landing_show_brews or app_settings.landing_show_historical_brews:
             brews = list(
                 (
                     await session.execute(
@@ -92,7 +93,14 @@ class PublicController(Controller):
                 .all()
             )
             for b in brews:
-                if b.status not in ("abgefuellt", "geplant", "brautag", "gaerung"):
+                is_ready = b.status == "abgefuellt"
+                is_upcoming = b.status in ("geplant", "brautag", "gaerung", "reifung")
+                is_historical = b.status == "verbraucht"
+                if (is_ready or is_upcoming) and not app_settings.landing_show_brews:
+                    continue
+                if is_historical and not app_settings.landing_show_historical_brews:
+                    continue
+                if not (is_ready or is_upcoming or is_historical):
                     continue
                 calc = compute_calculations(b)
                 abv = calc.actual_abv_pct if calc.actual_abv_pct is not None else calc.expected_abv_pct
@@ -110,19 +118,23 @@ class PublicController(Controller):
                     brewed_at=b.brewed_at,
                     bottled_at=b.bottled_at,
                 )
-                if b.status == "abgefuellt" and len(ready_brews) < 8:
+                if is_ready and len(ready_brews) < 12:
                     ready_brews.append(item)
-                elif b.status in ("geplant", "brautag", "gaerung") and len(upcoming_brews) < 8:
+                elif is_upcoming and len(upcoming_brews) < 12:
                     upcoming_brews.append(item)
+                elif is_historical and len(historical_brews) < 50:
+                    historical_brews.append(item)
 
         return PublicLandingRead(
             show_brewery=app_settings.landing_show_brewery,
             show_about=app_settings.landing_show_about,
             show_brews=app_settings.landing_show_brews,
+            show_historical_brews=app_settings.landing_show_historical_brews,
             github_url="https://github.com/cloasdata/brewforge",
             brewery=brewery_info,
             ready_brews=ready_brews,
             upcoming_brews=upcoming_brews,
+            historical_brews=historical_brews,
         )
 
     @route("/landing/og-image", http_method=[HttpMethod.GET, HttpMethod.HEAD])

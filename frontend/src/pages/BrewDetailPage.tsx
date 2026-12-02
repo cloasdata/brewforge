@@ -381,7 +381,7 @@ export function BrewDetailPage() {
             ["maischplan", tr("Maischplan & Wasser", "Mash Plan & Water")],
             ["wasser", tr("Wasseraufbereitung", "Water Chemistry")],
             ["details", tr("Details, Kosten & QR", "Details, Costs & QR")],
-            ["gaerung", tr("Gärverlauf & Abfüllung", "Fermentation & Packaging")],
+            ["gaerung", tr("Gärung, Reifung & Abfüllung", "Fermentation, Maturation & Packaging")],
             ["review", `${tr("Review", "Review")} (${calc.review.score})`],
           ] as Array<[WorkspaceTab, string]>
         ).map(([k, lbl]) => (

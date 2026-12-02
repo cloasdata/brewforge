@@ -55,7 +55,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_brews",
-        "description": "Listet alle Sude (optional gefiltert nach Status: geplant, brautag, gaerung, abgefuellt, verbraucht).",
+        "description": "Listet alle Sude (optional gefiltert nach Status: geplant, brautag, gaerung, reifung, abgefuellt, verbraucht).",
         "inputSchema": {
             "type": "object",
             "properties": {

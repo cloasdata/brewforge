@@ -21,6 +21,7 @@ class AppSettingsRead(BaseModel):
     landing_show_brewery: bool = True
     landing_show_about: bool = True
     landing_show_brews: bool = False
+    landing_show_historical_brews: bool = False
     brew_number_start: int = 1
     brew_number_start_locked: bool = False
 
@@ -32,6 +33,7 @@ class AppSettingsUpdate(BaseModel):
     landing_show_brewery: bool | None = None
     landing_show_about: bool | None = None
     landing_show_brews: bool | None = None
+    landing_show_historical_brews: bool | None = None
     brew_number_start: int | None = Field(default=None, ge=1, le=999999)
 
 
@@ -64,10 +66,12 @@ class PublicLandingRead(BaseModel):
     show_brewery: bool
     show_about: bool
     show_brews: bool
+    show_historical_brews: bool = False
     github_url: str
     brewery: PublicLandingBreweryInfo | None = None
     ready_brews: list[PublicLandingBrewItem] = Field(default_factory=list)
     upcoming_brews: list[PublicLandingBrewItem] = Field(default_factory=list)
+    historical_brews: list[PublicLandingBrewItem] = Field(default_factory=list)
 
 
 # --- Brew Calendar ---

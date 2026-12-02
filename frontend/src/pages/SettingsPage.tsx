@@ -1282,6 +1282,33 @@ export function SettingsPage() {
                         className="mt-1 h-4 w-4 accent-amber-600"
                       />
                     </label>
+
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {tr(
+                            "Historische Sude anzeigen (Archiv / Verbraucht)",
+                            "Show Historical Brews (Archive / Consumed)"
+                          )}
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          {tr(
+                            "Ermöglicht Besuchern auf der Startseite zusätzlich die Ansicht bereits verbrauchter Sude mit freigegebenem Steckbrief.",
+                            "Allows visitors on the landing page to also browse consumed historical brews with public profiles enabled."
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={appSettings?.landing_show_historical_brews ?? false}
+                        onChange={(e) =>
+                          updateAppSettings.mutate({
+                            landing_show_historical_brews: e.target.checked,
+                          })
+                        }
+                        className="mt-1 h-4 w-4 accent-amber-600"
+                      />
+                    </label>
                   </div>
                 </Card>
 

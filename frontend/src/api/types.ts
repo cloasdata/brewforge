@@ -1,4 +1,4 @@
-export type BrewStatus = "geplant" | "brautag" | "gaerung" | "abgefuellt" | "verbraucht";
+export type BrewStatus = "geplant" | "brautag" | "gaerung" | "reifung" | "abgefuellt" | "verbraucht";
 export type OgMode = "target_og" | "free_grain";
 export type IbuMode = "target_ibu" | "grams";
 export type IbuFormula = "tinseth" | "rager";
@@ -168,6 +168,7 @@ export interface AppSettings {
   landing_show_brewery: boolean;
   landing_show_about: boolean;
   landing_show_brews: boolean;
+  landing_show_historical_brews: boolean;
   brew_number_start: number;
   brew_number_start_locked: boolean;
 }
@@ -201,10 +202,12 @@ export interface PublicLanding {
   show_brewery: boolean;
   show_about: boolean;
   show_brews: boolean;
+  show_historical_brews: boolean;
   github_url: string;
   brewery: PublicLandingBreweryInfo | null;
   ready_brews: PublicLandingBrewItem[];
   upcoming_brews: PublicLandingBrewItem[];
+  historical_brews: PublicLandingBrewItem[];
 }
 
 export type CalendarEventType = "fest" | "verkostung" | "wettbewerb" | "lieferung" | "sonstiges";

@@ -52,7 +52,7 @@ class Brew(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     style: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     label_image_url: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    # Status: geplant | brautag | gaerung | abgefuellt | verbraucht
+    # Status: geplant | brautag | gaerung | reifung | abgefuellt | verbraucht
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="geplant", index=True)
 
     equipment_id: Mapped[int | None] = mapped_column(

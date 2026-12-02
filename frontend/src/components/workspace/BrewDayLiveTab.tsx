@@ -364,7 +364,7 @@ export function BrewDayLiveTab({ draft, onChange }: Props) {
             )}
             action={
               <div className="flex flex-wrap items-center gap-2">
-                {draft.status !== "gaerung" && draft.status !== "abgefuellt" && (
+                {!["gaerung", "reifung", "abgefuellt", "verbraucht"].includes(draft.status) && (
                   <Button
                     size="sm"
                     variant="secondary"

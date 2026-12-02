@@ -1111,3 +1111,75 @@ async def test_braumeister_and_braugeselle_rbac_permissions() -> None:
         )
         assert del_res.status_code == 204
         assert (await auth_client.get("/api/dashboard", headers=geselle_hdr)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_maturation_status_and_landing_historical_brews(client: AsyncTestClient) -> None:
+    """Verify 'reifung' brew status across API/dashboard/landing and configurable historical brews."""
+    # Create three brews: one maturing, one public historical, one private historical
+    mat_brew = (
+        await client.post(
+            "/api/brews",
+            json={"name": "Kellerpils Reifung", "style": "Pilsner", "target_volume_l": 20.0},
+        )
+    ).json()
+    hist_public = (
+        await client.post(
+            "/api/brews",
+            json={"name": "Sommer-Weizen 2025", "style": "Weizen", "target_volume_l": 20.0},
+        )
+    ).json()
+    hist_private = (
+        await client.post(
+            "/api/brews",
+            json={"name": "Internes Experiment", "style": "Stout", "target_volume_l": 15.0},
+        )
+    ).json()
+
+    # Transition statuses
+    r_mat = await client.patch(f"/api/brews/{mat_brew['id']}", json={"status": "reifung"})
+    assert r_mat.status_code == 200
+    assert r_mat.json()["status"] == "reifung"
+
+    r_pub = await client.patch(
+        f"/api/brews/{hist_public['id']}",
+        json={"status": "verbraucht", "is_public_profile": True},
+    )
+    assert r_pub.status_code == 200
+
+    r_priv = await client.patch(
+        f"/api/brews/{hist_private['id']}",
+        json={"status": "verbraucht", "is_public_profile": False},
+    )
+    assert r_priv.status_code == 200
+
+    # Filter /api/brews?status=reifung and verify dashboard status_counts
+    mat_list = (await client.get("/api/brews?status=reifung")).json()
+    assert [b["id"] for b in mat_list] == [mat_brew["id"]]
+
+    dash = (await client.get("/api/dashboard")).json()
+    assert dash["brews_by_status"]["reifung"] == 1
+    assert dash["brews_by_status"]["verbraucht"] == 2
+
+    # Landing page defaults: historical brews disabled
+    landing_off = (await client.get("/api/public/landing")).json()
+    assert landing_off["show_historical_brews"] is False
+    assert landing_off["historical_brews"] == []
+
+    # Enable current brews -> maturing brew appears under upcoming_brews, historical stays hidden
+    await client.patch("/api/system/settings", json={"landing_show_brews": True})
+    landing_cur = (await client.get("/api/public/landing")).json()
+    assert any(b["name"] == "Kellerpils Reifung" and b["status"] == "reifung" for b in landing_cur["upcoming_brews"])
+    assert landing_cur["historical_brews"] == []
+
+    # Enable historical brews -> only public consumed brews appear, zero secret fields leaked
+    await client.patch("/api/system/settings", json={"landing_show_historical_brews": True})
+    landing_hist = (await client.get("/api/public/landing")).json()
+    assert landing_hist["show_historical_brews"] is True
+    hist_names = [b["name"] for b in landing_hist["historical_brews"]]
+    assert "Sommer-Weizen 2025" in hist_names
+    assert "Internes Experiment" not in hist_names
+    for item in landing_hist["historical_brews"]:
+        assert item["status"] == "verbraucht"
+        assert "malts" not in item and "hops" not in item and "costs" not in item
+

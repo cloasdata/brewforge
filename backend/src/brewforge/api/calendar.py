@@ -21,7 +21,13 @@ from brewforge.services.calculation_service import compute_calculations
 def _to_event_read(ev: BrewCalendarEvent, today: date) -> CalendarEventRead:
     reminder_date = ev.event_date - timedelta(weeks=max(0, ev.lead_time_weeks))
     days_until = (ev.event_date - today).days
-    brew_done = ev.brew is not None and ev.brew.status in ("brautag", "gaerung", "abgefuellt")
+    brew_done = ev.brew is not None and ev.brew.status in (
+        "brautag",
+        "gaerung",
+        "reifung",
+        "abgefuellt",
+        "verbraucht",
+    )
     reminder_active = (not brew_done) and (reminder_date <= today + timedelta(days=30)) and (days_until >= 0)
     return CalendarEventRead(
         id=ev.id,
@@ -105,7 +111,9 @@ class CalendarController(Controller):
                     date=ev.brew_reminder_date,
                     title=f"Brau-Start für „{ev.title}“",
                     subtitle=f"{ev.lead_time_weeks} Wochen Vorlauf bis {ev.event_date.strftime('%d.%m.%Y')}",
-                    status="erledigt" if (ev.brew_status in ("brautag", "gaerung", "abgefuellt")) else "erinnerung",
+                    status="erledigt"
+                    if (ev.brew_status in ("brautag", "gaerung", "reifung", "abgefuellt", "verbraucht"))
+                    else "erinnerung",
                     link_path=f"/rezepte/{ev.recipe_id}" if ev.recipe_id else "/rezepte",
                     volume_l=ev.planned_volume_l,
                     event_id=ev.id,

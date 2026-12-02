@@ -130,6 +130,7 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("landing_show_brewery", "BOOLEAN NOT NULL DEFAULT TRUE"),
             ("landing_show_about", "BOOLEAN NOT NULL DEFAULT TRUE"),
             ("landing_show_brews", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("landing_show_historical_brews", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("brew_number_start", "INTEGER NOT NULL DEFAULT 1"),
             ("brew_number_start_locked", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ],

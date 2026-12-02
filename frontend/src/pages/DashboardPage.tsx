@@ -72,7 +72,7 @@ export function DashboardPage() {
         <KpiTile
           label={tr("Rezepte & Sude", "Recipes & Brews")}
           value={`${data.total_recipes} / ${data.total_brews}`}
-          sub={`${data.brews_by_status.gaerung ?? 0} ${tr("in Gärung", "fermenting")} · ${data.brews_by_status.abgefuellt ?? 0} ${tr("abgefüllt", "packaged")}`}
+          sub={`${data.brews_by_status.gaerung ?? 0} ${tr("Gärung", "fermenting")} · ${data.brews_by_status.reifung ?? 0} ${tr("Reifung", "maturing")} · ${data.brews_by_status.abgefuellt ?? 0} ${tr("abgefüllt", "packaged")}`}
           accent={<Beer className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
         />
         <KpiTile

@@ -24,7 +24,7 @@ from brewforge.schemas.recipe import (
     YeastItemRead,
 )
 
-BrewStatus = Literal["geplant", "brautag", "gaerung", "abgefuellt", "verbraucht"]
+BrewStatus = Literal["geplant", "brautag", "gaerung", "reifung", "abgefuellt", "verbraucht"]
 ReadingType = Literal["plato", "brix", "sg"]
 PrimingAgent = Literal["haushaltszucker", "traubenzucker", "speise", "zwangskarbonisierung"]
 RatingVerificationMode = Literal["label_or_qr", "qr_only", "open", "closed"]

@@ -19,6 +19,7 @@ async def get_dashboard_stats(session: AsyncSession) -> DashboardStatsRead:
         "geplant": 0,
         "brautag": 0,
         "gaerung": 0,
+        "reifung": 0,
         "abgefuellt": 0,
         "verbraucht": 0,
     }

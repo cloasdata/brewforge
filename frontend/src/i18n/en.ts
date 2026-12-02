@@ -75,6 +75,7 @@ export const en: I18nDictionary = {
     geplant: "Planned",
     brautag: "Brew Day",
     gaerung: "Fermenting",
+    reifung: "Maturing",
     abgefuellt: "Packaged",
     verbraucht: "Consumed",
   },

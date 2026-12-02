@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Archive, CheckCircle2, Hourglass, Plus, Trash2 } from "lucide-react";
 import {
   CartesianGrid,
   Legend,
@@ -236,11 +236,50 @@ export function FermentationTab({ draft, onChange }: Props) {
 
       <Card>
         <CardHeader
-          title={tr("Abfüllung & Karbonisierung", "Packaging & Carbonation")}
+          title={tr("Abfüllung, Reifung & Karbonisierung", "Packaging, Maturation & Carbonation")}
           subtitle={tr(
             "Automatische Berechnung von Zucker, Traubenzucker, Speise und Spundungsdruck",
             "Automatic calculation of table sugar, dextrose, speise, and keg pressure"
           )}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {draft.status === "gaerung" && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onChange({ status: "reifung" })}
+                >
+                  <Hourglass className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                  {tr("In Reifung übergeben", "Move to Maturation")}
+                </Button>
+              )}
+              {draft.status === "reifung" && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    onChange({
+                      status: "abgefuellt",
+                      bottled_at: draft.bottled_at ?? new Date().toISOString(),
+                    })
+                  }
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {tr("Als abgefüllt markieren", "Mark as Packaged")}
+                </Button>
+              )}
+              {draft.status === "abgefuellt" && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onChange({ status: "verbraucht" })}
+                >
+                  <Archive className="h-3.5 w-3.5 text-stone-500" />
+                  {tr("Als verbraucht archivieren", "Archive as Consumed")}
+                </Button>
+              )}
+            </div>
+          }
         />
         <div className="p-5 space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">

@@ -73,6 +73,7 @@ export const de = {
     geplant: "Geplant",
     brautag: "Brautag",
     gaerung: "In Gärung",
+    reifung: "In Reifung",
     abgefuellt: "Abgefüllt",
     verbraucht: "Verbraucht",
   },
@@ -177,7 +178,7 @@ export interface I18nDictionary {
   >;
   customerType: Record<"privat" | "verein" | "gastronomie" | "handel", string>;
   energySource: Record<"strom" | "fluessiggas" | "festbrennstoff", string>;
-  status: Record<"geplant" | "brautag" | "gaerung" | "abgefuellt" | "verbraucht", string>;
+  status: Record<"geplant" | "brautag" | "gaerung" | "reifung" | "abgefuellt" | "verbraucht", string>;
   ogMode: Record<"target_og" | "free_grain", string>;
   ibuMode: Record<"target_ibu" | "grams", string>;
   hopStage: Record<"vorderwuerze" | "kochen" | "whirlpool" | "stopfen", string>;
