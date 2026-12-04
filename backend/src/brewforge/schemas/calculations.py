@@ -63,6 +63,13 @@ class MashStepCalculationItem(BaseModel):
     decoction_rest_temp_c: float | None = None
     decoction_rest_min: int | None = None
     decoction_boil_min: int | None = None
+    main_mash_remaining_l: float | None = None
+    main_mash_hold_temp_c: float | None = None
+    main_mash_hold_min: int | None = None
+    decoction_ramp_to_rest_min: int | None = None
+    decoction_ramp_to_boil_min: int | None = None
+    decoction_evaporation_l: float | None = None
+    estimated_return_temp_c: float | None = None
     notes: str = ""
 
 

@@ -623,6 +623,13 @@ export interface MashStepComputed {
   decoction_rest_temp_c?: number | null;
   decoction_rest_min?: number | null;
   decoction_boil_min?: number | null;
+  main_mash_remaining_l?: number | null;
+  main_mash_hold_temp_c?: number | null;
+  main_mash_hold_min?: number | null;
+  decoction_ramp_to_rest_min?: number | null;
+  decoction_ramp_to_boil_min?: number | null;
+  decoction_evaporation_l?: number | null;
+  estimated_return_temp_c?: number | null;
   notes: string;
 }
 

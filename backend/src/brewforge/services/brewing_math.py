@@ -312,6 +312,13 @@ class MashStepComputed:
     decoction_rest_temp_c: float | None = None
     decoction_rest_min: int | None = None
     decoction_boil_min: int | None = None
+    main_mash_remaining_l: float | None = None
+    main_mash_hold_temp_c: float | None = None
+    main_mash_hold_min: int | None = None
+    decoction_ramp_to_rest_min: int | None = None
+    decoction_ramp_to_boil_min: int | None = None
+    decoction_evaporation_l: float | None = None
+    estimated_return_temp_c: float | None = None
 
 
 @dataclass(frozen=True)
@@ -379,6 +386,7 @@ def calculate_mash_schedule(
     default_ramp_rate_c_per_min: float = 1.0,
     grain_temp_c: float = 20.0,
     malt_step_weights: dict[int, list[tuple[str, float]]] | None = None,
+    evaporation_rate_l_per_h: float = 0.0,
 ) -> list[MashStepComputed]:
     """Calculates timestamps, heating ramps, grain additions, infusion water & decoction pulls."""
     results: list[MashStepComputed] = []
@@ -398,7 +406,8 @@ def calculate_mash_schedule(
         ramp_rate = float(step.get("ramp_rate_c_per_min") or default_ramp_rate_c_per_min or 1.0)  # type: ignore[arg-type]
         infusion_temp = float(step.get("infusion_water_temp_c") or 98.0)  # type: ignore[arg-type]
         infusion_override = step.get("infusion_water_l_override")
-        decoction_boil = int(step.get("decoction_boil_min") or 15)  # type: ignore[arg-type]
+        decoction_boil_raw = step.get("decoction_boil_min")
+        decoction_boil = int(decoction_boil_raw) if decoction_boil_raw is not None else 15  # type: ignore[arg-type]
         decoction_rest_temp_raw = step.get("decoction_rest_temp_c")
         decoction_rest_temp = (
             float(decoction_rest_temp_raw) if decoction_rest_temp_raw is not None else None  # type: ignore[arg-type]
@@ -420,6 +429,13 @@ def calculate_mash_schedule(
         infusion_l: float | None = None
         decoction_l: float | None = None
         decoction_pct: float | None = None
+        main_mash_remaining_l: float | None = None
+        main_mash_hold_temp_c: float | None = None
+        main_mash_hold_min: int | None = None
+        dec_ramp_to_rest_min: int | None = None
+        dec_ramp_to_boil_min: int | None = None
+        dec_evap_l: float | None = None
+        estimated_return_temp_c: float | None = None
 
         if step_type == "einmaischen":
             cumulative_grain_kg += added_grain
@@ -463,9 +479,17 @@ def calculate_mash_schedule(
             else:
                 share = min(0.75, ((delta / denom) * form_factor) + extra_share)
             cumulative_grain_kg += added_grain
-            mash_vol_l = current_water_l + cumulative_grain_kg * 0.67
+            mash_vol_before_evap = current_water_l + cumulative_grain_kg * 0.67
             decoction_pct = round(share * 100.0, 1)
-            decoction_l = round(mash_vol_l * share, 2)
+            decoction_l = round(mash_vol_before_evap * share, 2)
+            main_mash_remaining_l = round(max(0.0, mash_vol_before_evap - decoction_l), 2)
+            main_mash_hold_temp_c = round(current_temp, 1)
+
+            # Expected main-mash return temperature for the effective decoction share
+            effective_share = max(0.0, share - extra_share)
+            achieved_delta = (effective_share / form_factor) * denom
+            estimated_return_temp_c = round(min(100.0, current_temp + achieved_delta), 1)
+
             # Heating partial mash (optional saccharification rest + boil at 100 °C)
             dec_rate = max(0.5, ramp_rate * 1.5)
             if (
@@ -475,11 +499,23 @@ def calculate_mash_schedule(
                 and decoction_rest_temp > current_temp
                 and decoction_rest_temp < 100.0
             ):
-                ramp_to_rest = round((decoction_rest_temp - current_temp) / dec_rate)
-                ramp_to_boil = round((100.0 - decoction_rest_temp) / dec_rate)
-                ramp_min = max(10, ramp_to_rest + decoction_rest_min + ramp_to_boil + decoction_boil)
+                dec_ramp_to_rest_min = max(1, round((decoction_rest_temp - current_temp) / dec_rate))
+                dec_ramp_to_boil_min = max(1, round((100.0 - decoction_rest_temp) / dec_rate))
+                ramp_min = max(
+                    10,
+                    dec_ramp_to_rest_min + decoction_rest_min + dec_ramp_to_boil_min + decoction_boil,
+                )
             else:
-                ramp_min = max(10, round((100.0 - current_temp) / dec_rate) + decoction_boil)
+                dec_ramp_to_boil_min = max(1, round((100.0 - current_temp) / dec_rate))
+                ramp_min = max(10, dec_ramp_to_boil_min + decoction_boil)
+            main_mash_hold_min = ramp_min
+
+            # Account for step-level decoction boil-off evaporation
+            if evaporation_rate_l_per_h > 0 and decoction_boil > 0:
+                dec_evap_l = round((evaporation_rate_l_per_h * 0.5) * (decoction_boil / 60.0), 2)
+                current_water_l = max(0.1, current_water_l - dec_evap_l)
+            else:
+                dec_evap_l = 0.0
         else:
             cumulative_grain_kg += added_grain
             delta = abs(target_temp - current_temp)
@@ -511,6 +547,13 @@ def calculate_mash_schedule(
                 decoction_rest_temp_c=decoction_rest_temp,
                 decoction_rest_min=decoction_rest_min,
                 decoction_boil_min=decoction_boil if step_type == "dekoktion" else None,
+                main_mash_remaining_l=main_mash_remaining_l,
+                main_mash_hold_temp_c=main_mash_hold_temp_c,
+                main_mash_hold_min=main_mash_hold_min,
+                decoction_ramp_to_rest_min=dec_ramp_to_rest_min,
+                decoction_ramp_to_boil_min=dec_ramp_to_boil_min,
+                decoction_evaporation_l=dec_evap_l,
+                estimated_return_temp_c=estimated_return_temp_c,
             )
         )
         cursor_min = end_min
@@ -755,17 +798,28 @@ def calculate_volume_timeline(
                 first.temp_c,
             )
         )
+        prev_step_temp = first.temp_c
         for s in mash_schedule[1:]:
             if s.step_type == "dekoktion" and s.decoction_volume_l:
                 pull_min = max(pts[-1].time_min + 1, s.start_min - max(2, s.ramp_min // 2))
+                remaining_vol = (
+                    s.main_mash_remaining_l
+                    if s.main_mash_remaining_l is not None
+                    else max(0.0, last_mash_vol - s.decoction_volume_l)
+                )
+                hold_temp = (
+                    s.main_mash_hold_temp_c
+                    if s.main_mash_hold_temp_c is not None
+                    else prev_step_temp
+                )
                 pts.append(
                     _pt(
                         pull_min,
                         "dekoktion_abzug",
                         f"{s.name} (Teilmaische gezogen)",
                         "maischebottich",
-                        max(0.0, last_mash_vol - s.decoction_volume_l),
-                        s.temp_c,
+                        remaining_vol,
+                        hold_temp,
                     )
                 )
             if abs(s.mash_volume_l - last_mash_vol) >= 0.05 or s.step_type in ("infusion", "dekoktion"):
@@ -780,6 +834,7 @@ def calculate_volume_timeline(
                     )
                 )
                 last_mash_vol = s.mash_volume_l
+            prev_step_temp = s.temp_c
         mash_end = max(pts[-1].time_min + 1, mash_schedule[-1].end_min)
         if mash_end > pts[-1].time_min:
             pts.append(

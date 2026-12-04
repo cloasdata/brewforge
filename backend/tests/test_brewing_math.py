@@ -402,3 +402,112 @@ def test_fermentation_maturation_guideline_and_profile_syntax() -> None:
     assert attrs[1].label == "Hefe" and attrs[1].value == "Feine Banane & Nelke"
     assert attrs[2].label is None and attrs[2].value == "Unfiltriert gereift"
     assert strip_profile_syntax("Weich [[Kaltgehopft]] und rund") == "Weich Kaltgehopft und rund"
+
+
+def test_decoction_parallel_vessel_metrics_and_review_checks() -> None:
+    from brewforge.services.brewing_review import run_brewing_review
+
+    steps = [
+        {"name": "Einmaischen", "step_type": "einmaischen", "temp_c": 55.0, "duration_min": 10},
+        {
+            "name": "Maltoserast (Dickmaische)",
+            "step_type": "dekoktion",
+            "temp_c": 64.0,
+            "duration_min": 25,
+            "decoction_form": "dickmaische",
+            "decoction_rest_temp_c": 72.0,
+            "decoction_rest_min": 15,
+            "decoction_boil_min": 15,
+        },
+        {
+            "name": "Verzuckerung (Override zu klein)",
+            "step_type": "dekoktion",
+            "temp_c": 72.0,
+            "duration_min": 20,
+            "decoction_form": "duennmaische",
+            "decoction_boil_min": 10,
+            "decoction_share_override_pct": 12.0,
+        },
+    ]
+
+    schedule = bm.calculate_mash_schedule(
+        steps=steps,
+        total_grain_kg=4.5,
+        mash_water_l=16.0,
+        mash_in_target_temp_c=55.0,
+        evaporation_rate_l_per_h=3.0,
+    )
+    first_dec = schedule[1]
+    second_dec = schedule[2]
+
+    # Parallel vessel metrics on auto decoction step
+    assert first_dec.decoction_volume_l is not None and first_dec.main_mash_remaining_l is not None
+    assert first_dec.main_mash_hold_temp_c == pytest.approx(55.0, abs=0.1)
+    assert first_dec.main_mash_hold_min == first_dec.ramp_min
+    assert first_dec.decoction_ramp_to_rest_min is not None and first_dec.decoction_ramp_to_rest_min > 0
+    assert first_dec.decoction_ramp_to_boil_min is not None and first_dec.decoction_ramp_to_boil_min > 0
+    assert first_dec.decoction_evaporation_l == pytest.approx(0.38, abs=0.02)
+    assert first_dec.estimated_return_temp_c == pytest.approx(64.0, abs=0.2)
+    # Remaining + pull equals pre-evap mash volume (16.0 + 4.5*0.67 = 19.015 L)
+    assert first_dec.decoction_volume_l + first_dec.main_mash_remaining_l == pytest.approx(19.02, abs=0.05)
+    # Step-level evaporation reduces subsequent mash volume
+    assert first_dec.mash_volume_l < schedule[0].mash_volume_l
+
+    # Manual override of 12% cannot raise 64 °C -> 72 °C: estimated_return_temp_c reflects reality
+    assert second_dec.estimated_return_temp_c is not None
+    assert second_dec.estimated_return_temp_c < 70.0
+
+    # Volume timeline pull point must show holding temp (55 °C), not future target temp (64 °C)
+    wb = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=55.0,
+    )
+    timeline = bm.calculate_volume_timeline(
+        water_balance=wb,
+        mash_schedule=schedule,
+        boil_time_min=60,
+        target_volume_l=20.0,
+    )
+    pull_pts = [p for p in timeline if p.phase == "dekoktion_abzug"]
+    assert len(pull_pts) == 2
+    assert pull_pts[0].temp_c == pytest.approx(55.0, abs=0.1)
+    assert pull_pts[1].temp_c == pytest.approx(64.0, abs=0.1)
+
+    # Brewing review catches manual override temperature mismatch & thin-before-thick ordering
+    swapped_steps = [
+        steps[0],
+        {**steps[1], "decoction_form": "duennmaische"},
+        {**steps[2], "decoction_form": "dickmaische"},
+    ]
+    review = run_brewing_review(
+        og_mode="target_og",
+        ibu_mode="target_ibu",
+        og_plato=12.5,
+        total_ibu=28.0,
+        bu_gu_ratio=0.55,
+        color_ebc=10.0,
+        boil_time_min=60,
+        target_volume_l=20.0,
+        target_co2_g_l=5.0,
+        malts=[{"name": "Pilsner", "category": "Basismalz", "share_pct": 100.0, "max_share_pct": 100.0}],
+        hops=[{"name": "Hallertauer", "addition_stage": "kochen", "boil_time_min": 60, "ibu_share_pct": 100.0}],
+        yeasts=[{"name": "W34/70", "yeast_type": "Untergärig", "effective_units": 2.0}],
+        mash_steps=swapped_steps,
+        computed_mash_steps=schedule,
+        mash_volume_l=19.0,
+        pre_boil_volume_l=24.0,
+        underlet_water_l=0.0,
+        sparge_water_l=10.0,
+    )
+    titles = [f.title for f in review.findings]
+    assert any("Dünnmaische vor Dickmaische" in t for t in titles)
+    assert any("Mischtemperatur weicht ab" in t for t in titles)

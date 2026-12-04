@@ -65,10 +65,36 @@ export function BrewDayLiveTab({ draft, onChange }: Props) {
     onChange({ live_checklist_json: JSON.stringify(next) });
   };
 
-  // Interactive mash & boil timer
+  const decoctionFormLabel = (form: string | undefined) => {
+    if (form === "duennmaische") return tr("Dünnmaische", "Thin Mash");
+    if (form === "laeutermaische") return tr("Läutermaische", "Liquid Mash");
+    return tr("Dickmaische", "Thick Mash");
+  };
+
+  // Interactive mash & boil timer (incl. decoction partial-mash rest & boil phases)
   const phases = useMemo(() => {
     const list: Array<{ id: string; title: string; subtitle: string; durationSec: number; isBoil?: boolean }> = [];
     calc.mash_schedule.forEach((step, idx) => {
+      if (step.step_type === "dekoktion") {
+        const formLbl = decoctionFormLabel(step.decoction_form);
+        const volStr = step.decoction_volume_l ? `${formatNum(step.decoction_volume_l, 1)} L ` : "";
+        if (step.decoction_rest_min && step.decoction_rest_min > 0 && step.decoction_rest_temp_c) {
+          list.push({
+            id: `mash-${idx}-dec-rest`,
+            title: `${tr("Teilmaische-Rast", "Decoction Rest")}: ${step.name}`,
+            subtitle: `${volStr}${formLbl} · ${formatNum(step.decoction_rest_temp_c, 1)} °C`,
+            durationSec: step.decoction_rest_min * 60,
+          });
+        }
+        if (step.decoction_boil_min && step.decoction_boil_min > 0) {
+          list.push({
+            id: `mash-${idx}-dec-boil`,
+            title: `${tr("Teilmaische kochen", "Decoction Boil")}: ${step.name}`,
+            subtitle: `${volStr}${formLbl} · 100 °C (${tr("danach zurückbrühen", "return to main mash")})`,
+            durationSec: step.decoction_boil_min * 60,
+          });
+        }
+      }
       if (step.duration_min > 0) {
         list.push({
           id: `mash-${idx}`,
@@ -291,20 +317,40 @@ export function BrewDayLiveTab({ draft, onChange }: Props) {
                     },
                   ]
                 : []),
-              ...calc.mash_schedule.map((s, idx) => ({
-                key: `mash_${idx}`,
-                label: `${tr("Rast", "Rest")} ${idx + 1}: ${s.name} – ${formatNum(s.temp_c, 1)} °C (${
-                  s.duration_min
-                } min)${
-                  s.infusion_water_l
-                    ? ` · +${formatNum(s.infusion_water_l, 1)} L ${tr("Zubrühen", "infusion")}`
-                    : ""
-                }${
-                  s.decoction_volume_l
-                    ? ` · ${formatNum(s.decoction_volume_l, 1)} L ${tr("Dekoktion", "decoction")}`
-                    : ""
-                }`,
-              })),
+              ...calc.mash_schedule.flatMap((s, idx) => {
+                if (s.step_type === "dekoktion") {
+                  const formLbl = decoctionFormLabel(s.decoction_form);
+                  const restPart =
+                    s.decoction_rest_min && s.decoction_rest_temp_c
+                      ? ` · ${tr("Rast", "Rest")} ${formatNum(s.decoction_rest_temp_c, 0)} °C (${s.decoction_rest_min} min)`
+                      : "";
+                  const boilPart = s.decoction_boil_min
+                    ? ` · ${s.decoction_boil_min} min ${tr("kochen", "boil")}`
+                    : "";
+                  return [
+                    {
+                      key: `mash_${idx}_dec`,
+                      label: `${tr("Teilmaische", "Decoction")} ${idx + 1}: ${formatNum(s.decoction_volume_l ?? 0, 1)} L ${formLbl} (${formatNum(s.decoction_share_pct ?? 0, 0)} %) ${tr("ziehen", "pull")}${restPart}${boilPart}`,
+                    },
+                    {
+                      key: `mash_${idx}`,
+                      label: `${tr("Rast", "Rest")} ${idx + 1} (${tr("Zurückbrühen", "Return")}): ${s.name} – ${formatNum(s.temp_c, 1)} °C (${s.duration_min} min)`,
+                    },
+                  ];
+                }
+                return [
+                  {
+                    key: `mash_${idx}`,
+                    label: `${tr("Rast", "Rest")} ${idx + 1}: ${s.name} – ${formatNum(s.temp_c, 1)} °C (${
+                      s.duration_min
+                    } min)${
+                      s.infusion_water_l
+                        ? ` · +${formatNum(s.infusion_water_l, 1)} L ${tr("Zubrühen", "infusion")}`
+                        : ""
+                    }`,
+                  },
+                ];
+              }),
               {
                 key: "iodine",
                 label: tr("Jodprobe (jodnormal) durchgeführt", "Iodine conversion test passed"),

@@ -413,7 +413,7 @@ export function BrewDetailPage() {
       )}
       {tab === "maischplan" && (
         <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
-          <MashPlanTab draft={draft} onChange={handlePatch} />
+          <MashPlanTab draft={draft} onChange={handlePatch} readOnly={isReadOnly} />
         </fieldset>
       )}
       {tab === "wasser" && (

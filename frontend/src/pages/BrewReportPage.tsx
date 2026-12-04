@@ -26,6 +26,13 @@ export function BrewReportPage() {
   const wb = calc.water_balance;
   const wc = calc.water_chemistry;
   const carb = calc.carbonation;
+  const hasDecoction = calc.mash_schedule.some((s) => s.step_type === "dekoktion");
+
+  const decoctionFormLabel = (form: string | undefined) => {
+    if (form === "duennmaische") return tr("Dünnmaische", "Thin Mash");
+    if (form === "laeutermaische") return tr("Läutermaische", "Liquid Mash");
+    return tr("Dickmaische", "Thick Mash");
+  };
 
   return (
     <div className="space-y-4">
@@ -205,38 +212,63 @@ export function BrewReportPage() {
         <section>
           <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200 pb-1 mb-2">
             {tr("Maischplan", "Mash Schedule")} ({tr("Gesamtdauer ca.", "Total duration approx.")}{" "}
-            {calc.total_mash_time_min} min)
+            {calc.total_mash_time_min} min{hasDecoction ? ` · ${tr("Dekoktionsverfahren", "Decoction")}` : ""})
           </h2>
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-stone-500 border-b border-stone-100">
                 <th className="py-1 w-6">☐</th>
-                <th className="py-1">{tr("Rast", "Rest")}</th>
+                <th className="py-1">{tr("Hauptmaische / Rast", "Main Mash / Rest")}</th>
                 <th className="py-1">{tr("Typ", "Type")}</th>
-                <th className="py-1 text-right">{tr("Temperatur", "Temperature")}</th>
+                <th className="py-1 text-right">{tr("Temperatur", "Temp.")}</th>
                 <th className="py-1 text-right">{tr("Dauer", "Duration")}</th>
-                <th className="py-1">{tr("Details / Notiz", "Details / Notes")}</th>
+                {hasDecoction && (
+                  <th className="py-1 pl-3">{tr("Teilmaische (Dekoktion)", "Partial Mash (Decoction)")}</th>
+                )}
+                <th className="py-1 pl-2">{tr("Details / Notiz", "Details / Notes")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {calc.mash_schedule.map((s, idx) => (
                 <tr key={idx}>
-                  <td className="py-1.5">☐</td>
-                  <td className="py-1.5 font-semibold">{s.name}</td>
-                  <td className="py-1.5">{dict.mashStepType[s.step_type]}</td>
-                  <td className="py-1.5 text-right font-bold tabular-nums">
+                  <td className="py-1.5 align-top">☐</td>
+                  <td className="py-1.5 align-top font-semibold">
+                    <div>{s.name}</div>
+                    {s.step_type === "dekoktion" && s.main_mash_remaining_l != null && (
+                      <div className="text-[10px] font-normal text-stone-500 tabular-nums">
+                        {tr("Restmaische", "Holding")}: {formatNum(s.main_mash_remaining_l, 1)} L @{" "}
+                        {formatNum(s.main_mash_hold_temp_c ?? s.temp_c, 0)} °C (~{s.main_mash_hold_min ?? s.ramp_min}′)
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-1.5 align-top">{dict.mashStepType[s.step_type]}</td>
+                  <td className="py-1.5 align-top text-right font-bold tabular-nums">
                     {formatNum(s.temp_c, 1)} °C
                   </td>
-                  <td className="py-1.5 text-right tabular-nums">{s.duration_min} min</td>
-                  <td className="py-1.5 text-stone-600">
+                  <td className="py-1.5 align-top text-right tabular-nums">{s.duration_min} min</td>
+                  {hasDecoction && (
+                    <td className="py-1.5 pl-3 align-top text-stone-700 tabular-nums">
+                      {s.step_type === "dekoktion" && s.decoction_volume_l ? (
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">
+                            {decoctionFormLabel(s.decoction_form)}: {formatNum(s.decoction_volume_l, 1)} L (
+                            {formatNum(s.decoction_share_pct ?? 0, 0)} %)
+                          </div>
+                          <div className="text-[10px] text-stone-600">
+                            {s.decoction_rest_min && s.decoction_rest_temp_c
+                              ? `${tr("Rast", "Rest")} ${formatNum(s.decoction_rest_temp_c, 0)} °C / ${s.decoction_rest_min} min · `
+                              : ""}
+                            {tr("Kochen", "Boil")} {s.decoction_boil_min ?? 15} min (100 °C)
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-stone-400">–</span>
+                      )}
+                    </td>
+                  )}
+                  <td className="py-1.5 pl-2 align-top text-stone-600">
                     {s.infusion_water_l
                       ? `+${formatNum(s.infusion_water_l, 1)} L ${tr("Zubrühen", "infusion")} · `
-                      : ""}
-                    {s.decoction_volume_l
-                      ? `${formatNum(s.decoction_volume_l, 1)} L (${formatNum(s.decoction_share_pct, 0)} %) ${tr(
-                          "Dekoktion",
-                          "decoction"
-                        )} · `
                       : ""}
                     {s.notes}
                   </td>

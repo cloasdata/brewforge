@@ -49,6 +49,7 @@ def run_brewing_review(
     pre_boil_volume_l: float,
     underlet_water_l: float,
     sparge_water_l: float,
+    computed_mash_steps: list[object] | None = None,
     mash_tun_volume_l: float | None = None,
     boil_kettle_volume_l: float | None = None,
     water_ra_dh: float | None = None,
@@ -247,6 +248,62 @@ def run_brewing_review(
                     message="Verzuckerungsbereich und Abmaischtemperatur liegen im optimalen Fenster.",
                 )
             )
+
+        # Decoction-specific checks (form ordering, high pull share, manual share temperature mismatch)
+        dec_steps = [s for s in mash_steps if str(s.get("step_type", "")) == "dekoktion"]
+        if len(dec_steps) >= 2:
+            seen_thin = False
+            for ds in dec_steps:
+                form = str(ds.get("decoction_form", "dickmaische") or "dickmaische").lower()
+                if form in ("duennmaische", "laeutermaische"):
+                    seen_thin = True
+                elif form == "dickmaische" and seen_thin:
+                    findings.append(
+                        ReviewFinding(
+                            category="Maischplan",
+                            severity="hinweis",
+                            title="Dünnmaische vor Dickmaische geplant",
+                            message=(
+                                "Klassisch wird zuerst Dickmaische gekocht (Enzyme bleiben in der "
+                                "flüssigen Hauptmaische) und erst zuletzt Dünn- oder Läutermaische."
+                            ),
+                        )
+                    )
+                    break
+
+        if computed_mash_steps:
+            for cs in computed_mash_steps:
+                if getattr(cs, "step_type", "") != "dekoktion":
+                    continue
+                cs_name = str(getattr(cs, "name", "Dekoktion"))
+                share_pct = getattr(cs, "decoction_share_pct", None)
+                est_ret = getattr(cs, "estimated_return_temp_c", None)
+                target_t = float(getattr(cs, "temp_c", 0.0))
+                if share_pct is not None and share_pct > 55.0:
+                    findings.append(
+                        ReviewFinding(
+                            category="Maischplan",
+                            severity="hinweis",
+                            title=f"Hoher Teilmaische-Anteil bei „{cs_name}“ ({share_pct:.0f} %)",
+                            message=(
+                                "Über 55 % Teilmaische kocht einen Großteil der Enzyme ab und "
+                                "erfordert einen ausreichend großen Dekoktionstopf."
+                            ),
+                        )
+                    )
+                if est_ret is not None and abs(est_ret - target_t) >= 2.0:
+                    findings.append(
+                        ReviewFinding(
+                            category="Maischplan",
+                            severity="hinweis",
+                            title=f"Dekoktions-Mischtemperatur weicht ab („{cs_name}“)",
+                            message=(
+                                f"Mit {share_pct:.0f} % Teilmaische erreicht die Hauptmaische ca. "
+                                f"{est_ret:.1f} °C statt geplant {target_t:.1f} °C. "
+                                "Anteil anpassen oder auf Automatik stellen."
+                            ),
+                        )
+                    )
 
     # 4. Equipment, volumes & underlet water
     if mash_tun_volume_l and mash_volume_l > mash_tun_volume_l * 0.95:

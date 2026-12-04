@@ -388,6 +388,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         default_ramp_rate_c_per_min=entity.heating_rate_c_per_min,
         grain_temp_c=entity.grain_temp_c,
         malt_step_weights=malt_step_weights,
+        evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
     )
     eff_strike_temp = wb_initial.strike_temp_c
     for ms in computed_mash:
@@ -456,6 +457,13 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
             decoction_rest_temp_c=ms.decoction_rest_temp_c,
             decoction_rest_min=ms.decoction_rest_min,
             decoction_boil_min=ms.decoction_boil_min,
+            main_mash_remaining_l=ms.main_mash_remaining_l,
+            main_mash_hold_temp_c=ms.main_mash_hold_temp_c,
+            main_mash_hold_min=ms.main_mash_hold_min,
+            decoction_ramp_to_rest_min=ms.decoction_ramp_to_rest_min,
+            decoction_ramp_to_boil_min=ms.decoction_ramp_to_boil_min,
+            decoction_evaporation_l=ms.decoction_evaporation_l,
+            estimated_return_temp_c=ms.estimated_return_temp_c,
             notes=ms.notes,
         )
         for ms in computed_mash
@@ -793,6 +801,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
             for idx, y in enumerate(entity.yeasts)
         ],
         mash_steps=mash_steps_dicts,
+        computed_mash_steps=computed_mash,
         mash_volume_l=wb.mash_volume_l,
         pre_boil_volume_l=wb.pre_boil_volume_l,
         underlet_water_l=wb.underlet_water_l,

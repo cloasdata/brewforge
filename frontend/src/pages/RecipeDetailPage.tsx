@@ -397,7 +397,7 @@ export function RecipeDetailPage() {
       )}
       {tab === "maischplan" && (
         <fieldset disabled={effectiveReadOnly} className={effectiveReadOnly ? "opacity-90" : ""}>
-          <MashPlanTab draft={draft} onChange={handlePatch} />
+          <MashPlanTab draft={draft} onChange={handlePatch} readOnly={effectiveReadOnly} />
         </fieldset>
       )}
       {tab === "wasser" && (
