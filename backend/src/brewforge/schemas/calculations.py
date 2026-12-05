@@ -89,6 +89,8 @@ class VolumeTimelinePointSchema(BaseModel):
     temp_c: float
     fill_height_cm: float | None = None
     rim_distance_cm: float | None = None
+    actual_volume_l: float | None = None
+    actual_fill_height_cm: float | None = None
 
 
 class WaterAdditionCalculationItem(BaseModel):
@@ -111,6 +113,28 @@ class WaterBalanceSchema(BaseModel):
     mash_in_target_temp_c: float = 57.0
     infusion_water_l: float = 0.0
     decoction_evaporation_l: float = 0.0
+    evaporation_pct_per_h: float = 0.0
+    recommended_mash_water_ratio_l_per_kg: float = 3.5
+    mash_thickness_status: Literal["thick", "optimal", "thin"] = "optimal"
+
+
+class BrewDayLiveSummarySchema(BaseModel):
+    """Live brew-day actuals vs. targets, mid-boil evaporation & mid-brew corrections."""
+
+    expected_pre_boil_plato: float
+    effective_grain_kg: float
+    planned_grain_kg: float
+    grain_delta_kg: float = 0.0
+    actual_total_water_l: float | None = None
+    planned_total_water_l: float
+    measured_evaporation_rate_l_per_h: float | None = None
+    evaporation_source: Literal["mid_boil", "post_boil"] | None = None
+    projected_post_boil_hot_l: float | None = None
+    projected_post_boil_cold_l: float | None = None
+    projected_og_plato: float | None = None
+    recommended_top_up_water_l: float | None = None
+    recommended_boil_delta_min: int | None = None
+    status: Literal["on_track", "high_evaporation", "low_evaporation", "no_data"] = "no_data"
 
 
 class WaterChemistrySchema(BaseModel):
@@ -242,6 +266,7 @@ class BrewCalculationsSchema(BaseModel):
     actual_attenuation_pct: float | None = None
     actual_abv_pct: float | None = None
     actual_efficiency_pct: float | None = None
+    brew_day_live: BrewDayLiveSummarySchema | None = None
 
     malts: list[MaltCalculationItem]
     hops: list[HopCalculationItem]

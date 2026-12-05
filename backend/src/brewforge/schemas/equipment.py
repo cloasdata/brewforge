@@ -12,6 +12,7 @@ class EquipmentBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     is_default: bool = False
     mash_efficiency_pct: float = Field(default=65.0, ge=20.0, le=100.0)
+    mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
     evaporation_rate_l_per_h: float = Field(default=3.0, ge=0.0, le=50.0)
     trub_loss_l: float = Field(default=1.5, ge=0.0, le=50.0)
     underlet_water_l: float = Field(default=0.0, ge=0.0, le=500.0)
@@ -40,6 +41,7 @@ class EquipmentUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     is_default: bool | None = None
     mash_efficiency_pct: float | None = Field(default=None, ge=20.0, le=100.0)
+    mash_water_ratio_l_per_kg: float | None = Field(default=None, ge=1.5, le=10.0)
     evaporation_rate_l_per_h: float | None = Field(default=None, ge=0.0, le=50.0)
     trub_loss_l: float | None = Field(default=None, ge=0.0, le=50.0)
     underlet_water_l: float | None = Field(default=None, ge=0.0, le=500.0)

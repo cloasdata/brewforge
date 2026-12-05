@@ -338,6 +338,7 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
 
   const hasDipstickData = volumeTimeline.some((p) => p.fill_height_cm !== null);
   const hasRimData = volumeTimeline.some((p) => p.rim_distance_cm !== null);
+  const hasActualVolumes = volumeTimeline.some((p) => p.actual_volume_l != null);
 
   const hasExplicitMaltSteps = draft.malts.some(
     (m) => m.mash_step_index !== null && m.mash_step_index !== undefined && m.mash_step_index > 0
@@ -479,7 +480,14 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
                 }
               />
             </Field>
-            <Field label={tr("Verdampfung (L/h)", "Evaporation (L/h)")}>
+            <Field
+              label={tr("Verdampfung (L/h)", "Evaporation (L/h)")}
+              hint={
+                wb.evaporation_pct_per_h
+                  ? `≈ ${formatNum(wb.evaporation_pct_per_h, 1)} %/h ${tr("v. Pfannevoll", "of pre-boil")}`
+                  : undefined
+              }
+            >
               <Input
                 type="number"
                 step="0.1"
@@ -490,6 +498,66 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
               />
             </Field>
           </div>
+
+          {/* Dynamic Mash Water Ratio Recommendation & Thickness Feedback */}
+          {wb.recommended_mash_water_ratio_l_per_kg != null &&
+            (wb.mash_thickness_status === "thick" ||
+              Math.abs(wb.recommended_mash_water_ratio_l_per_kg - draft.mash_water_ratio_l_per_kg) >= 0.3) && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  wb.mash_thickness_status === "thick"
+                    ? "border-amber-300 dark:border-amber-800 bg-amber-50/75 dark:bg-amber-950/35 text-amber-950 dark:text-amber-200"
+                    : "border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/50 text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  {wb.mash_thickness_status === "thick" ? (
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <Sparkles className="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
+                  )}
+                  <span>
+                    {wb.mash_thickness_status === "thick" ? (
+                      <>
+                        <strong>
+                          {tr("Maische sehr dick", "Mash quite thick")} (1 :{" "}
+                          {formatNum(draft.mash_water_ratio_l_per_kg, 1)} L/kg):
+                        </strong>{" "}
+                        {tr(
+                          `Für ${formatNum(draft.calculations.total_grain_kg, 1)} kg Schüttung und ${formatNum(draft.evaporation_rate_l_per_h, 1)} L/h Verdampfung empfiehlt sich ca. 1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)} L/kg.`,
+                          `For ${formatNum(draft.calculations.total_grain_kg, 1)} kg grain and ${formatNum(draft.evaporation_rate_l_per_h, 1)} L/h boil-off, approx. 1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)} L/kg is recommended.`
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <strong>{tr("Hauptguss-Richtwert", "Mash Ratio Suggestion")}:</strong>{" "}
+                        {tr(
+                          `Bei dieser Sudgröße & Verdampfung (${formatNum(wb.evaporation_pct_per_h ?? 0, 1)} %/h) liegt der Richtwert bei ca. 1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)} L/kg.`,
+                          `For this batch size & boil-off (${formatNum(wb.evaporation_pct_per_h ?? 0, 1)}%/h), suggested ratio is approx. 1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)} L/kg.`
+                        )}
+                      </>
+                    )}
+                  </span>
+                </div>
+                {!readOnly && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      onChange({
+                        mash_water_ratio_l_per_kg: wb.recommended_mash_water_ratio_l_per_kg,
+                      } as Partial<T>)
+                    }
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {tr(
+                      `1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)} übernehmen`,
+                      `Apply 1 : ${formatNum(wb.recommended_mash_water_ratio_l_per_kg, 1)}`
+                    )}
+                  </Button>
+                )}
+              </div>
+            )}
 
           {/* Transparent Cold-Water Balance Breakdown */}
           <div className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/40 dark:bg-sky-950/20 px-4 py-3 space-y-2 text-xs">
@@ -1431,7 +1499,7 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
           action={
             !hasDipstickData ? (
               <Link
-                to="/brauanlagen"
+                to="/anlagen"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700"
               >
                 <Ruler className="h-3.5 w-3.5 text-sky-600" />
@@ -1496,6 +1564,19 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
                     connectNulls
                   />
                 )}
+                {hasActualVolumes && (
+                  <Line
+                    yAxisId="vol"
+                    type="monotone"
+                    dataKey="actual_volume_l"
+                    name={tr("Ist-Volumen gemessen (L)", "Actual Measured (L)")}
+                    stroke="#e11d48"
+                    strokeWidth={2.5}
+                    strokeDasharray="5 3"
+                    dot={{ r: 5, fill: "#e11d48" }}
+                    connectNulls
+                  />
+                )}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -1510,6 +1591,9 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
                   <th className="px-3 py-2">{tr("Gefäß", "Vessel")}</th>
                   <th className="px-3 py-2 text-right">{tr("Temp.", "Temp.")}</th>
                   <th className="px-3 py-2 text-right">{tr("Volumen", "Volume")}</th>
+                  {hasActualVolumes && (
+                    <th className="px-3 py-2 text-right">{tr("Ist gemessen", "Actual")}</th>
+                  )}
                   {hasDipstickData && (
                     <th className="px-3 py-2 text-right">{tr("Füllhöhe (v. Boden)", "Height (bottom)")}</th>
                   )}
@@ -1532,6 +1616,11 @@ export function MashPlanTab<T extends BrewableEntity>({ draft, onChange, readOnl
                     <td className="px-3 py-2 text-right font-semibold text-sky-700 dark:text-sky-400">
                       {formatNum(pt.volume_l, 1)} L
                     </td>
+                    {hasActualVolumes && (
+                      <td className="px-3 py-2 text-right font-bold text-rose-700 dark:text-rose-400">
+                        {pt.actual_volume_l != null ? `${formatNum(pt.actual_volume_l, 1)} L` : "–"}
+                      </td>
+                    )}
                     {hasDipstickData && (
                       <td className="px-3 py-2 text-right font-semibold text-emerald-700 dark:text-emerald-400">
                         {pt.fill_height_cm !== null ? `${formatNum(pt.fill_height_cm, 1)} cm` : "–"}

@@ -35,3 +35,33 @@ def test_review_flags_high_ph_kettle_overflow_and_co2_safety() -> None:
     assert "Karbonisierung" in titles
     assert "Maische-pH" in titles
     assert "Überkochgefahr" in titles
+
+
+def test_review_flags_thick_mash_with_high_evaporation() -> None:
+    review = run_brewing_review(
+        og_mode="target_og",
+        ibu_mode="target_ibu",
+        og_plato=13.0,
+        total_ibu=28.0,
+        bu_gu_ratio=0.55,
+        color_ebc=10.0,
+        boil_time_min=60,
+        target_volume_l=50.0,
+        target_co2_g_l=5.0,
+        malts=[{"name": "Pilsner", "category": "Basismalz", "share_pct": 100.0, "max_share_pct": 100.0}],
+        hops=[{"name": "Magnum", "addition_stage": "kochen", "boil_time_min": 60, "ibu_share_pct": 100.0}],
+        yeasts=[{"name": "US-05", "yeast_type": "Obergärig", "effective_units": 3.0}],
+        mash_steps=[{"name": "Kombirast", "temp_c": 67.0, "duration_min": 60}],
+        mash_volume_l=45.0,
+        pre_boil_volume_l=62.0,
+        underlet_water_l=2.0,
+        sparge_water_l=20.0,
+        mash_tun_volume_l=65.0,
+        boil_kettle_volume_l=75.0,
+        mash_water_ratio_l_per_kg=3.3,
+        recommended_mash_water_ratio_l_per_kg=4.0,
+        mash_thickness_status="thick",
+        evaporation_rate_l_per_h=6.5,
+    )
+    assert any("Maische recht dick" in f.title for f in review.findings)
+

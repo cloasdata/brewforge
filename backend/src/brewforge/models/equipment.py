@@ -16,6 +16,7 @@ class Equipment(TimestampMixin, Base):
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     mash_efficiency_pct: Mapped[float] = mapped_column(Float, nullable=False, default=65.0)
+    mash_water_ratio_l_per_kg: Mapped[float] = mapped_column(Float, nullable=False, default=3.5)
     evaporation_rate_l_per_h: Mapped[float] = mapped_column(Float, nullable=False, default=3.0)
     trub_loss_l: Mapped[float] = mapped_column(Float, nullable=False, default=1.5)
     # Underlet water in the lauter tun below the false bottom (acts as negative sparge water)

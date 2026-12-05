@@ -5,6 +5,7 @@ from __future__ import annotations
 from brewforge.models import Brew, Recipe
 from brewforge.schemas.calculations import (
     BrewCalculationsSchema,
+    BrewDayLiveSummarySchema,
     BrewingReviewSchema,
     CarbonationSchema,
     CostBreakdownSchema,
@@ -419,6 +420,18 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         decoction_evaporation_l=decoction_evap_l,
     )
 
+    eq = entity.equipment
+    ratio_rec = bm.recommend_mash_water_ratio(
+        total_grain_kg=total_grain_kg,
+        total_water_l=wb.total_water_l,
+        evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
+        pre_boil_volume_l=wb.pre_boil_volume_l,
+        current_ratio_l_per_kg=entity.mash_water_ratio_l_per_kg,
+        underlet_water_l=wb.underlet_water_l,
+        infusion_water_l=wb.infusion_water_l,
+        mash_tun_volume_l=eq.mash_tun_volume_l if eq else None,
+    )
+
     water_balance = WaterBalanceSchema(
         total_water_l=wb.total_water_l,
         mash_water_l=wb.mash_water_l,
@@ -433,6 +446,9 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         mash_in_target_temp_c=round(eff_mash_in_temp, 1),
         infusion_water_l=wb.infusion_water_l,
         decoction_evaporation_l=wb.decoction_evaporation_l,
+        evaporation_pct_per_h=ratio_rec.evaporation_pct_per_h,
+        recommended_mash_water_ratio_l_per_kg=ratio_rec.recommended_ratio_l_per_kg,
+        mash_thickness_status=ratio_rec.mash_thickness_status,  # type: ignore[arg-type]
     )
 
     mash_schedule = [
@@ -482,7 +498,6 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         )
     ]
 
-    eq = entity.equipment
     volume_timeline = [
         VolumeTimelinePointSchema(
             time_min=vp.time_min,
@@ -505,6 +520,56 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
             boil_kettle_height_cm=eq.boil_kettle_height_cm if eq else None,
         )
     ]
+
+    if is_brew:
+        kettle_dia = eq.boil_kettle_diameter_cm if eq else None
+        kettle_h = eq.boil_kettle_height_cm if eq else None
+        boil_start_pt = next((p for p in volume_timeline if p.phase == "pfannevoll"), None)
+        boil_end_pt = next((p for p in volume_timeline if p.phase == "kochende"), None)
+        pitch_pt = next((p for p in volume_timeline if p.phase == "anstellwuerze"), None)
+
+        if boil_start_pt is not None and entity.measured_pre_boil_volume_l is not None:
+            act_fill, _, _ = bm.calculate_vessel_dipstick(
+                entity.measured_pre_boil_volume_l, kettle_dia, kettle_h
+            )
+            boil_start_pt.actual_volume_l = round(entity.measured_pre_boil_volume_l, 2)
+            boil_start_pt.actual_fill_height_cm = act_fill
+
+        if (
+            boil_start_pt is not None
+            and boil_end_pt is not None
+            and entity.actual_mid_boil_min is not None
+            and entity.actual_mid_boil_min > 0
+            and entity.actual_mid_boil_volume_l is not None
+        ):
+            boil_span = max(1, boil_end_pt.time_min - boil_start_pt.time_min)
+            frac = min(1.0, entity.actual_mid_boil_min / boil_span)
+            planned_mid_vol = round(
+                boil_start_pt.volume_l + (boil_end_pt.volume_l - boil_start_pt.volume_l) * frac, 2
+            )
+            planned_mid_fill, planned_mid_rim, _ = bm.calculate_vessel_dipstick(
+                planned_mid_vol, kettle_dia, kettle_h
+            )
+            act_mid_fill, _, _ = bm.calculate_vessel_dipstick(
+                entity.actual_mid_boil_volume_l, kettle_dia, kettle_h
+            )
+            mid_pt = VolumeTimelinePointSchema(
+                time_min=boil_start_pt.time_min + entity.actual_mid_boil_min,
+                phase="zwischenpeilung",
+                label=f"Zwischenpeilung ({entity.actual_mid_boil_min} min Kochen)",
+                vessel="sudpfanne",
+                volume_l=planned_mid_vol,
+                temp_c=100.0,
+                fill_height_cm=planned_mid_fill,
+                rim_distance_cm=planned_mid_rim,
+                actual_volume_l=round(entity.actual_mid_boil_volume_l, 2),
+                actual_fill_height_cm=act_mid_fill,
+            )
+            insert_idx = volume_timeline.index(boil_end_pt)
+            volume_timeline.insert(insert_idx, mid_pt)
+
+        if pitch_pt is not None and entity.measured_post_boil_volume_l is not None:
+            pitch_pt.actual_volume_l = round(entity.measured_post_boil_volume_l, 2)
 
     # 6. Water treatment (incl. ratio per 10 L & optional 2-water blending / RO dilution)
     effective_water_adds: list[WaterAdditionCalculationItem] = []
@@ -603,8 +668,48 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     actual_evg: float | None = None
     actual_abv: float | None = None
     actual_efficiency: float | None = None
+    brew_day_live: BrewDayLiveSummarySchema | None = None
 
     if is_brew:
+        live_res = bm.calculate_brew_day_live_status(
+            target_volume_l=target_vol,
+            target_og_plato=effective_og_plato,
+            planned_grain_kg=total_grain_kg,
+            water_balance=wb,
+            planned_boil_time_min=entity.boil_time_min,
+            planned_evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
+            trub_loss_l=entity.trub_loss_l,
+            cooling_shrinkage_pct=entity.cooling_shrinkage_pct,
+            actual_grain_delta_kg=entity.actual_grain_delta_kg,
+            actual_mash_water_l=entity.actual_mash_water_l,
+            actual_extra_mash_water_l=entity.actual_extra_mash_water_l,
+            actual_sparge_water_l=entity.actual_sparge_water_l,
+            measured_pre_boil_volume_l=entity.measured_pre_boil_volume_l,
+            measured_pre_boil_plato=entity.measured_pre_boil_plato,
+            actual_mid_boil_min=entity.actual_mid_boil_min,
+            actual_mid_boil_volume_l=entity.actual_mid_boil_volume_l,
+            actual_mid_boil_plato=entity.actual_mid_boil_plato,
+            actual_boil_time_min=entity.actual_boil_time_min,
+            actual_top_up_water_l=entity.actual_top_up_water_l,
+            measured_post_boil_volume_l=entity.measured_post_boil_volume_l,
+        )
+        brew_day_live = BrewDayLiveSummarySchema(
+            expected_pre_boil_plato=live_res.expected_pre_boil_plato,
+            effective_grain_kg=live_res.effective_grain_kg,
+            planned_grain_kg=live_res.planned_grain_kg,
+            grain_delta_kg=live_res.grain_delta_kg,
+            actual_total_water_l=live_res.actual_total_water_l,
+            planned_total_water_l=live_res.planned_total_water_l,
+            measured_evaporation_rate_l_per_h=live_res.measured_evaporation_rate_l_per_h,
+            evaporation_source=live_res.evaporation_source,  # type: ignore[arg-type]
+            projected_post_boil_hot_l=live_res.projected_post_boil_hot_l,
+            projected_post_boil_cold_l=live_res.projected_post_boil_cold_l,
+            projected_og_plato=live_res.projected_og_plato,
+            recommended_top_up_water_l=live_res.recommended_top_up_water_l,
+            recommended_boil_delta_min=live_res.recommended_boil_delta_min,
+            status=live_res.status,  # type: ignore[arg-type]
+        )
+
         effective_og_for_ferm = (
             entity.measured_og_plato if entity.measured_og_plato is not None else effective_og_plato
         )
@@ -641,12 +746,13 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         if actual_og is not None and actual_fg is not None:
             actual_evg, _, actual_abv, _ = bm.calculate_attenuation_and_abv(actual_og, actual_fg)
 
-        if entity.measured_post_boil_volume_l and entity.measured_og_plato and total_grain_kg > 0:
+        eff_grain_for_sha = live_res.effective_grain_kg
+        if entity.measured_post_boil_volume_l and entity.measured_og_plato and eff_grain_for_sha > 0:
             actual_efficiency = round(
                 bm.calculate_actual_efficiency_pct(
                     volume_l=entity.measured_post_boil_volume_l,
                     measured_plato=entity.measured_og_plato,
-                    total_grain_kg=total_grain_kg,
+                    total_grain_kg=eff_grain_for_sha,
                     sugar_extract_kg=sugar_extract_kg,
                 ),
                 1,
@@ -808,6 +914,10 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         sparge_water_l=wb.sparge_water_l,
         mash_tun_volume_l=entity.equipment.mash_tun_volume_l if entity.equipment else None,
         boil_kettle_volume_l=entity.equipment.boil_kettle_volume_l if entity.equipment else None,
+        mash_water_ratio_l_per_kg=entity.mash_water_ratio_l_per_kg,
+        recommended_mash_water_ratio_l_per_kg=ratio_rec.recommended_ratio_l_per_kg,
+        mash_thickness_status=ratio_rec.mash_thickness_status,
+        evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
         water_ra_dh=water_chemistry.residual_alkalinity_dh if water_chemistry else None,
         estimated_mash_ph=water_chemistry.estimated_mash_ph if water_chemistry else None,
         calcium_mg_l=water_chemistry.calcium_mg_l if water_chemistry else None,
@@ -857,6 +967,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         actual_attenuation_pct=actual_evg,
         actual_abv_pct=actual_abv,
         actual_efficiency_pct=actual_efficiency,
+        brew_day_live=brew_day_live,
         malts=malt_items,
         hops=hop_items,
         yeasts=yeast_items,

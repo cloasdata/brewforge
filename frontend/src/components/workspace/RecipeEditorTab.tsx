@@ -408,6 +408,7 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                     if (sel) {
                       onChange({
                         equipment_id: sel.id,
+                        mash_water_ratio_l_per_kg: sel.mash_water_ratio_l_per_kg,
                         mash_efficiency_pct: sel.mash_efficiency_pct,
                         evaporation_rate_l_per_h: sel.evaporation_rate_l_per_h,
                         trub_loss_l: sel.trub_loss_l,

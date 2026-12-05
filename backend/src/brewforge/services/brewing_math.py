@@ -258,6 +258,311 @@ def calculate_water_balance(
     )
 
 
+@dataclass(frozen=True)
+class MashRatioRecommendation:
+    recommended_ratio_l_per_kg: float
+    evaporation_pct_per_h: float
+    mash_thickness_status: str  # thick | optimal | thin
+
+
+def recommend_mash_water_ratio(
+    *,
+    total_grain_kg: float,
+    total_water_l: float,
+    evaporation_rate_l_per_h: float,
+    pre_boil_volume_l: float,
+    current_ratio_l_per_kg: float,
+    underlet_water_l: float = 0.0,
+    infusion_water_l: float = 0.0,
+    mash_tun_volume_l: float | None = None,
+) -> MashRatioRecommendation:
+    """Recommend a practical mash water ratio (L/kg) considering grain mass, boil-off & vessel limits.
+
+    Larger grain bills and high-power systems (high evaporation rates) benefit from thinner mashes
+    (3.8-4.2 L/kg) to prevent scorching and sluggish lautering while staying within mash tun
+    headspace and leaving enough sparge water.
+    """
+    evap_pct = (
+        round((evaporation_rate_l_per_h / pre_boil_volume_l) * 100.0, 1)
+        if pre_boil_volume_l > 0.1
+        else 0.0
+    )
+
+    if total_grain_kg <= 0.05:
+        status = "thick" if current_ratio_l_per_kg < 3.0 else ("thin" if current_ratio_l_per_kg > 4.8 else "optimal")
+        return MashRatioRecommendation(
+            recommended_ratio_l_per_kg=3.5,
+            evaporation_pct_per_h=evap_pct,
+            mash_thickness_status=status,
+        )
+
+    grain_bonus = min(0.45, max(0.0, (total_grain_kg - 4.5) * 0.05))
+    evap_bonus = min(
+        0.35,
+        max(
+            0.0,
+            (evap_pct - 10.0) * 0.035,
+            (evaporation_rate_l_per_h - 3.5) * 0.06,
+        ),
+    )
+    desired = min(4.3, 3.5 + grain_bonus + evap_bonus)
+
+    # Keep a healthy sparge share (~20% of remaining brewing water) when water budget is tight
+    available_water = max(0.0, total_water_l - max(0.0, underlet_water_l) - max(0.0, infusion_water_l))
+    max_by_water = max(2.8, (available_water * 0.80) / total_grain_kg) if available_water > 0 else desired
+
+    max_by_tun = desired
+    if mash_tun_volume_l is not None and mash_tun_volume_l > 0:
+        safe_tun = 0.90 * mash_tun_volume_l - max(0.0, infusion_water_l) - (total_grain_kg * 0.67)
+        max_by_tun = max(2.5, safe_tun / total_grain_kg)
+
+    recommended = round(max(2.8, min(4.5, desired, max_by_water, max_by_tun)), 1)
+
+    if current_ratio_l_per_kg < max(3.0, recommended - 0.35):
+        status = "thick"
+    elif current_ratio_l_per_kg > 4.8:
+        status = "thin"
+    else:
+        status = "optimal"
+
+    return MashRatioRecommendation(
+        recommended_ratio_l_per_kg=recommended,
+        evaporation_pct_per_h=evap_pct,
+        mash_thickness_status=status,
+    )
+
+
+def calculate_expected_pre_boil_plato(
+    target_og_plato: float,
+    pre_boil_volume_l: float,
+    post_boil_hot_volume_l: float,
+) -> float:
+    """Calculate expected pre-boil gravity (°P at 20 °C) from target OG and boil concentration ratio."""
+    if target_og_plato <= 0 or pre_boil_volume_l <= 0.1 or post_boil_hot_volume_l <= 0.1:
+        return 0.0
+    ratio = post_boil_hot_volume_l / pre_boil_volume_l
+    if ratio >= 1.0:
+        return round(target_og_plato, 2)
+    extract_per_l_pre = ratio * plato_to_sg(target_og_plato) * (target_og_plato / 100.0)
+    plato = extract_per_l_pre * 100.0
+    for _ in range(10):
+        sg = plato_to_sg(plato)
+        next_plato = (extract_per_l_pre / sg) * 100.0
+        if abs(next_plato - plato) < 1e-4:
+            plato = next_plato
+            break
+        plato = next_plato
+    return round(max(0.0, min(40.0, plato)), 2)
+
+
+@dataclass(frozen=True)
+class BrewDayLiveStatus:
+    expected_pre_boil_plato: float
+    effective_grain_kg: float
+    planned_grain_kg: float
+    grain_delta_kg: float
+    actual_total_water_l: float | None
+    planned_total_water_l: float
+    measured_evaporation_rate_l_per_h: float | None
+    evaporation_source: str | None  # mid_boil | post_boil | None
+    projected_post_boil_hot_l: float | None
+    projected_post_boil_cold_l: float | None
+    projected_og_plato: float | None
+    recommended_top_up_water_l: float | None
+    recommended_boil_delta_min: int | None
+    status: str  # on_track | high_evaporation | low_evaporation | no_data
+
+
+def _project_plato_by_volume_ratio(source_plato: float, source_vol_l: float, target_vol_l: float) -> float:
+    """Project gravity (°P) when concentrating or diluting pure water from source_vol_l to target_vol_l."""
+    if source_plato <= 0 or source_vol_l <= 0.1 or target_vol_l <= 0.1:
+        return 0.0
+    extract_per_l = (source_vol_l / target_vol_l) * plato_to_sg(source_plato) * (source_plato / 100.0)
+    plato = extract_per_l * 100.0
+    for _ in range(10):
+        sg = plato_to_sg(plato)
+        next_plato = (extract_per_l / sg) * 100.0
+        if abs(next_plato - plato) < 1e-4:
+            plato = next_plato
+            break
+        plato = next_plato
+    return round(max(0.0, min(40.0, plato)), 2)
+
+
+def calculate_brew_day_live_status(
+    *,
+    target_volume_l: float,
+    target_og_plato: float,
+    planned_grain_kg: float,
+    water_balance: WaterBalance,
+    planned_boil_time_min: int,
+    planned_evaporation_rate_l_per_h: float,
+    trub_loss_l: float,
+    cooling_shrinkage_pct: float,
+    actual_grain_delta_kg: float | None = None,
+    actual_mash_water_l: float | None = None,
+    actual_extra_mash_water_l: float | None = None,
+    actual_sparge_water_l: float | None = None,
+    measured_pre_boil_volume_l: float | None = None,
+    measured_pre_boil_plato: float | None = None,
+    actual_mid_boil_min: int | None = None,
+    actual_mid_boil_volume_l: float | None = None,
+    actual_mid_boil_plato: float | None = None,
+    actual_boil_time_min: int | None = None,
+    actual_top_up_water_l: float | None = None,
+    measured_post_boil_volume_l: float | None = None,
+) -> BrewDayLiveStatus:
+    """Compute live brew-day actuals, real evaporation rate (L/h), end-of-boil forecast & corrections."""
+    shrink_factor = max(0.85, 1.0 - (cooling_shrinkage_pct / 100.0))
+    expected_pre_boil_plato = calculate_expected_pre_boil_plato(
+        target_og_plato=target_og_plato,
+        pre_boil_volume_l=water_balance.pre_boil_volume_l,
+        post_boil_hot_volume_l=water_balance.post_boil_hot_volume_l,
+    )
+
+    grain_delta = float(actual_grain_delta_kg or 0.0)
+    effective_grain_kg = round(max(0.0, planned_grain_kg + grain_delta), 3)
+
+    has_water_actuals = any(
+        v is not None
+        for v in (actual_mash_water_l, actual_extra_mash_water_l, actual_sparge_water_l, actual_top_up_water_l)
+    )
+    actual_total_water_l: float | None = None
+    if has_water_actuals:
+        mash_w = actual_mash_water_l if actual_mash_water_l is not None else water_balance.mash_water_l
+        extra_w = actual_extra_mash_water_l or 0.0
+        sparge_w = actual_sparge_water_l if actual_sparge_water_l is not None else water_balance.sparge_water_l
+        top_up_w = actual_top_up_water_l or 0.0
+        actual_total_water_l = round(
+            max(0.0, mash_w + extra_w + water_balance.underlet_water_l + water_balance.infusion_water_l + sparge_w + top_up_w),
+            2,
+        )
+
+    eff_boil_min = actual_boil_time_min if actual_boil_time_min is not None else planned_boil_time_min
+    top_up = max(0.0, float(actual_top_up_water_l or 0.0))
+
+    # 1. Measure real evaporation rate from mid-boil gauging (preferred live) or post-boil volume
+    measured_evap_rate: float | None = None
+    evap_source: str | None = None
+    if (
+        measured_pre_boil_volume_l is not None
+        and measured_pre_boil_volume_l > 0.1
+        and actual_mid_boil_volume_l is not None
+        and actual_mid_boil_min is not None
+        and actual_mid_boil_min > 0
+    ):
+        evap_l_h = max(0.0, (measured_pre_boil_volume_l - actual_mid_boil_volume_l) / (actual_mid_boil_min / 60.0))
+        measured_evap_rate = round(evap_l_h, 2)
+        evap_source = "mid_boil"
+    elif (
+        measured_pre_boil_volume_l is not None
+        and measured_pre_boil_volume_l > 0.1
+        and measured_post_boil_volume_l is not None
+        and measured_post_boil_volume_l > 0.1
+        and eff_boil_min > 0
+    ):
+        # Back-calculate hot post-boil kettle volume before any cold top-up dilution
+        cast_out_before_topup = max(0.1, measured_post_boil_volume_l - top_up)
+        post_boil_hot_actual = (cast_out_before_topup / shrink_factor) + trub_loss_l
+        evap_l_h = max(0.0, (measured_pre_boil_volume_l - post_boil_hot_actual) / (eff_boil_min / 60.0))
+        measured_evap_rate = round(evap_l_h, 2)
+        evap_source = "post_boil"
+
+    # 2. Project end-of-boil volume & gravity
+    eff_evap_rate = (
+        measured_evap_rate if measured_evap_rate is not None else max(0.0, planned_evaporation_rate_l_per_h)
+    )
+    projected_post_boil_hot_l: float | None = None
+    projected_post_boil_cold_l: float | None = None
+    projected_og_plato: float | None = None
+    ref_vol: float | None = None
+    ref_plato: float | None = None
+
+    if actual_mid_boil_volume_l is not None and actual_mid_boil_min is not None and actual_mid_boil_min > 0:
+        remaining_min = max(0, eff_boil_min - actual_mid_boil_min)
+        projected_post_boil_hot_l = round(
+            max(0.1, actual_mid_boil_volume_l - eff_evap_rate * (remaining_min / 60.0)),
+            2,
+        )
+        if actual_mid_boil_plato is not None and actual_mid_boil_plato > 0:
+            ref_vol, ref_plato = actual_mid_boil_volume_l, actual_mid_boil_plato
+        elif measured_pre_boil_volume_l and measured_pre_boil_plato:
+            ref_vol, ref_plato = measured_pre_boil_volume_l, measured_pre_boil_plato
+    elif measured_pre_boil_volume_l is not None and measured_pre_boil_volume_l > 0.1:
+        projected_post_boil_hot_l = round(
+            max(0.1, measured_pre_boil_volume_l - eff_evap_rate * (eff_boil_min / 60.0)),
+            2,
+        )
+        if measured_pre_boil_plato is not None and measured_pre_boil_plato > 0:
+            ref_vol, ref_plato = measured_pre_boil_volume_l, measured_pre_boil_plato
+
+    if projected_post_boil_hot_l is not None:
+        cold_before_topup = max(0.0, (projected_post_boil_hot_l - trub_loss_l) * shrink_factor)
+        projected_post_boil_cold_l = round(cold_before_topup + top_up, 2)
+        if ref_vol is not None and ref_plato is not None:
+            og_before_topup = _project_plato_by_volume_ratio(ref_plato, ref_vol, projected_post_boil_hot_l)
+            if top_up > 0 and cold_before_topup > 0.1:
+                projected_og_plato = _project_plato_by_volume_ratio(
+                    og_before_topup, cold_before_topup, cold_before_topup + top_up
+                )
+            else:
+                projected_og_plato = og_before_topup
+
+    # 3. Actionable mid-brew correction hints (water top-up OR boil-time adjustment)
+    rec_top_up: float | None = None
+    rec_boil_delta: int | None = None
+
+    if projected_og_plato is not None and target_og_plato > 0 and projected_post_boil_cold_l is not None:
+        if projected_og_plato > target_og_plato + 0.3 and projected_post_boil_cold_l > 0.1:
+            num = projected_og_plato * plato_to_sg(projected_og_plato)
+            den = target_og_plato * plato_to_sg(target_og_plato)
+            if den > 0 and num > den:
+                rec_top_up = round(projected_post_boil_cold_l * ((num / den) - 1.0), 1)
+        elif projected_og_plato < target_og_plato - 0.3 and eff_evap_rate > 0.2 and projected_post_boil_hot_l:
+            num = projected_og_plato * plato_to_sg(projected_og_plato)
+            den = target_og_plato * plato_to_sg(target_og_plato)
+            if den > 0 and num < den:
+                target_hot = projected_post_boil_hot_l * (num / den)
+                extra_boil_l = max(0.0, projected_post_boil_hot_l - target_hot)
+                rec_boil_delta = round((extra_boil_l / eff_evap_rate) * 60.0)
+    elif projected_post_boil_cold_l is not None:
+        if projected_post_boil_cold_l < target_volume_l - 0.5:
+            rec_top_up = round(target_volume_l - projected_post_boil_cold_l, 1)
+        elif projected_post_boil_cold_l > target_volume_l + 0.5 and eff_evap_rate > 0.2:
+            extra_hot_l = (projected_post_boil_cold_l - target_volume_l) / shrink_factor
+            rec_boil_delta = round((extra_hot_l / eff_evap_rate) * 60.0)
+
+    # 4. Overall evaporation / tracking status
+    if measured_evap_rate is not None:
+        if measured_evap_rate > planned_evaporation_rate_l_per_h * 1.15 + 0.3:
+            live_status = "high_evaporation"
+        elif measured_evap_rate < planned_evaporation_rate_l_per_h * 0.85 - 0.3:
+            live_status = "low_evaporation"
+        else:
+            live_status = "on_track"
+    elif projected_post_boil_cold_l is not None:
+        live_status = "on_track"
+    else:
+        live_status = "no_data"
+
+    return BrewDayLiveStatus(
+        expected_pre_boil_plato=expected_pre_boil_plato,
+        effective_grain_kg=effective_grain_kg,
+        planned_grain_kg=round(planned_grain_kg, 3),
+        grain_delta_kg=round(grain_delta, 3),
+        actual_total_water_l=actual_total_water_l,
+        planned_total_water_l=water_balance.total_water_l,
+        measured_evaporation_rate_l_per_h=measured_evap_rate,
+        evaporation_source=evap_source,
+        projected_post_boil_hot_l=projected_post_boil_hot_l,
+        projected_post_boil_cold_l=projected_post_boil_cold_l,
+        projected_og_plato=projected_og_plato,
+        recommended_top_up_water_l=rec_top_up,
+        recommended_boil_delta_min=rec_boil_delta,
+        status=live_status,
+    )
+
+
 def effective_mash_in_target_temp(
     steps: list[dict[str, object]], fallback_temp_c: float = 57.0
 ) -> float:

@@ -124,8 +124,18 @@ class BrewUpdate(BaseModel):
 
     # Brew day data & live log
     brewed_at: datetime | None = None
+    actual_grain_delta_kg: float | None = Field(default=None, ge=-500.0, le=500.0)
+    actual_grain_notes: str | None = Field(default=None, max_length=240)
+    actual_mash_water_l: float | None = Field(default=None, ge=0.0, le=5000.0)
+    actual_extra_mash_water_l: float | None = Field(default=None, ge=0.0, le=5000.0)
+    actual_sparge_water_l: float | None = Field(default=None, ge=0.0, le=5000.0)
     measured_pre_boil_volume_l: float | None = None
     measured_pre_boil_plato: float | None = None
+    actual_mid_boil_min: int | None = Field(default=None, ge=1, le=240)
+    actual_mid_boil_volume_l: float | None = Field(default=None, ge=0.0, le=5000.0)
+    actual_mid_boil_plato: float | None = Field(default=None, ge=0.0, le=45.0)
+    actual_boil_time_min: int | None = Field(default=None, ge=0, le=300)
+    actual_top_up_water_l: float | None = Field(default=None, ge=0.0, le=5000.0)
     measured_post_boil_volume_l: float | None = None
     measured_og_plato: float | None = None
     measured_mash_ph: float | None = None
@@ -237,8 +247,18 @@ class BrewDetailRead(BaseModel):
     inventory_deducted: bool
 
     brewed_at: datetime | None
+    actual_grain_delta_kg: float | None = None
+    actual_grain_notes: str = ""
+    actual_mash_water_l: float | None = None
+    actual_extra_mash_water_l: float | None = None
+    actual_sparge_water_l: float | None = None
     measured_pre_boil_volume_l: float | None
     measured_pre_boil_plato: float | None
+    actual_mid_boil_min: int | None = None
+    actual_mid_boil_volume_l: float | None = None
+    actual_mid_boil_plato: float | None = None
+    actual_boil_time_min: int | None = None
+    actual_top_up_water_l: float | None = None
     measured_post_boil_volume_l: float | None
     measured_og_plato: float | None
     measured_mash_ph: float | None

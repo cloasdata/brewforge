@@ -142,6 +142,7 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
         tables,
         "equipment",
         [
+            ("mash_water_ratio_l_per_kg", "FLOAT NOT NULL DEFAULT 3.5"),
             ("mash_tun_diameter_cm", "FLOAT"),
             ("mash_tun_height_cm", "FLOAT"),
             ("boil_kettle_diameter_cm", "FLOAT"),
@@ -164,6 +165,16 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("fermentation_temp_c", "FLOAT"),
             ("maturation_days", "INTEGER"),
             ("maturation_temp_c", "FLOAT"),
+            ("actual_grain_delta_kg", "FLOAT"),
+            ("actual_grain_notes", "VARCHAR(240) NOT NULL DEFAULT ''"),
+            ("actual_mash_water_l", "FLOAT"),
+            ("actual_extra_mash_water_l", "FLOAT"),
+            ("actual_sparge_water_l", "FLOAT"),
+            ("actual_mid_boil_min", "INTEGER"),
+            ("actual_mid_boil_volume_l", "FLOAT"),
+            ("actual_mid_boil_plato", "FLOAT"),
+            ("actual_boil_time_min", "INTEGER"),
+            ("actual_top_up_water_l", "FLOAT"),
         ],
     )
 
@@ -187,6 +198,16 @@ def _ensure_incremental_columns(sync_conn: Connection) -> None:
             ("fermentation_temp_c", "FLOAT"),
             ("maturation_days", "INTEGER"),
             ("maturation_temp_c", "FLOAT"),
+            ("actual_grain_delta_kg", "FLOAT"),
+            ("actual_grain_notes", "VARCHAR(240) NOT NULL DEFAULT ''"),
+            ("actual_mash_water_l", "FLOAT"),
+            ("actual_extra_mash_water_l", "FLOAT"),
+            ("actual_sparge_water_l", "FLOAT"),
+            ("actual_mid_boil_min", "INTEGER"),
+            ("actual_mid_boil_volume_l", "FLOAT"),
+            ("actual_mid_boil_plato", "FLOAT"),
+            ("actual_boil_time_min", "INTEGER"),
+            ("actual_top_up_water_l", "FLOAT"),
         ],
     )
 

@@ -161,7 +161,11 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
         ibu_mode=payload.ibu_mode,
         target_ibu=payload.target_ibu,
         boil_time_min=payload.boil_time_min,
-        mash_water_ratio_l_per_kg=payload.mash_water_ratio_l_per_kg,
+        mash_water_ratio_l_per_kg=(
+            payload.mash_water_ratio_l_per_kg
+            if "mash_water_ratio_l_per_kg" in payload.model_fields_set or eq is None
+            else eq.mash_water_ratio_l_per_kg
+        ),
         mash_efficiency_pct=eq.mash_efficiency_pct if eq else 65.0,
         evaporation_rate_l_per_h=eq.evaporation_rate_l_per_h if eq else 3.0,
         trub_loss_l=eq.trub_loss_l if eq else 1.5,
@@ -209,6 +213,7 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
             else None
         )
         if new_eq:
+            update_data.setdefault("mash_water_ratio_l_per_kg", new_eq.mash_water_ratio_l_per_kg)
             update_data.setdefault("mash_efficiency_pct", new_eq.mash_efficiency_pct)
             update_data.setdefault("evaporation_rate_l_per_h", new_eq.evaporation_rate_l_per_h)
             update_data.setdefault("trub_loss_l", new_eq.trub_loss_l)

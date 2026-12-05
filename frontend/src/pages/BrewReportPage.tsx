@@ -26,7 +26,11 @@ export function BrewReportPage() {
   const wb = calc.water_balance;
   const wc = calc.water_chemistry;
   const carb = calc.carbonation;
+  const live = calc.brew_day_live;
   const hasDecoction = calc.mash_schedule.some((s) => s.step_type === "dekoktion");
+  const mashWaterPt = calc.volume_timeline.find((p) => p.phase === "hauptguss");
+  const preBoilPt = calc.volume_timeline.find((p) => p.phase === "pfannevoll");
+  const postBoilPt = calc.volume_timeline.find((p) => p.phase === "kochende");
 
   const decoctionFormLabel = (form: string | undefined) => {
     if (form === "duennmaische") return tr("Dünnmaische", "Thin Mash");
@@ -168,7 +172,10 @@ export function BrewReportPage() {
               <dt className="text-stone-600">
                 {tr("Hauptguss (Einmaischtemp.", "Mash water (strike temp.")} {formatNum(wb.strike_temp_c, 1)} °C):
               </dt>
-              <dd className="text-right font-bold tabular-nums">{formatNum(wb.mash_water_l, 1)} L</dd>
+              <dd className="text-right font-bold tabular-nums">
+                {formatNum(wb.mash_water_l, 1)} L
+                {mashWaterPt?.fill_height_cm != null ? ` (${formatNum(mashWaterPt.fill_height_cm, 1)} cm)` : ""}
+              </dd>
               <dt className="text-stone-600">
                 {tr("Vorlagewasser (Läuterbottich):", "Underlet water (lauter tun):")}
               </dt>
@@ -180,7 +187,21 @@ export function BrewReportPage() {
               </dt>
               <dd className="text-right font-semibold tabular-nums">
                 {formatNum(wb.total_water_l, 1)} L / {formatNum(wb.pre_boil_volume_l, 1)} L
+                {preBoilPt?.fill_height_cm != null ? ` (${formatNum(preBoilPt.fill_height_cm, 1)} cm)` : ""}
               </dd>
+              {postBoilPt?.fill_height_cm != null && (
+                <>
+                  <dt className="text-stone-600">
+                    {tr("Peil-Soll Kochende (heiß):", "Target Post-Boil Gauge (hot):")}
+                  </dt>
+                  <dd className="text-right font-semibold tabular-nums">
+                    {formatNum(postBoilPt.volume_l, 1)} L · {formatNum(postBoilPt.fill_height_cm, 1)} cm
+                    {postBoilPt.rim_distance_cm != null
+                      ? ` (${tr("Rand", "Rim")} ${formatNum(postBoilPt.rim_distance_cm, 1)} cm)`
+                      : ""}
+                  </dd>
+                </>
+              )}
               {wc && (
                 <>
                   <dt className="text-stone-600">
@@ -380,6 +401,41 @@ export function BrewReportPage() {
               </div>
             </div>
           </div>
+          {live &&
+            (live.grain_delta_kg !== 0 ||
+              brew.actual_extra_mash_water_l ||
+              brew.actual_top_up_water_l ||
+              live.measured_evaporation_rate_l_per_h != null) && (
+              <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 rounded border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700 tabular-nums">
+                {live.grain_delta_kg !== 0 && (
+                  <span>
+                    <strong>{tr("Malz-Abweichung:", "Grain delta:")}</strong>{" "}
+                    {live.grain_delta_kg > 0 ? "+" : ""}
+                    {formatNum(live.grain_delta_kg, 2)} kg ({tr("Eff.", "Eff.")}{" "}
+                    {formatNum(live.effective_grain_kg, 2)} kg)
+                    {brew.actual_grain_notes ? ` – ${brew.actual_grain_notes}` : ""}
+                  </span>
+                )}
+                {brew.actual_extra_mash_water_l ? (
+                  <span>
+                    <strong>{tr("Extra Maischewasser:", "Extra mash water:")}</strong> +
+                    {formatNum(brew.actual_extra_mash_water_l, 1)} L
+                  </span>
+                ) : null}
+                {brew.actual_top_up_water_l ? (
+                  <span>
+                    <strong>{tr("Verdünnung:", "Top-up:")}</strong> +
+                    {formatNum(brew.actual_top_up_water_l, 1)} L
+                  </span>
+                ) : null}
+                {live.measured_evaporation_rate_l_per_h != null && (
+                  <span>
+                    <strong>{tr("Verdampfung Ist:", "Actual boil-off:")}</strong>{" "}
+                    {formatNum(live.measured_evaporation_rate_l_per_h, 1)} L/h
+                  </span>
+                )}
+              </div>
+            )}
           {(brew.brew_day_notes || brew.notes) && (
             <div className="mt-3 rounded border border-stone-200 p-2.5 text-xs text-stone-700 whitespace-pre-wrap">
               <strong>{tr("Notizen:", "Notes:")}</strong> {[brew.notes, brew.brew_day_notes].filter(Boolean).join("\n")}

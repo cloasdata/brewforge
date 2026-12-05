@@ -371,6 +371,7 @@ export interface Equipment {
   name: string;
   is_default: boolean;
   mash_efficiency_pct: number;
+  mash_water_ratio_l_per_kg: number;
   evaporation_rate_l_per_h: number;
   trub_loss_l: number;
   underlet_water_l: number;
@@ -649,6 +650,25 @@ export interface VolumeTimelinePoint {
   temp_c: number;
   fill_height_cm: number | null;
   rim_distance_cm: number | null;
+  actual_volume_l?: number | null;
+  actual_fill_height_cm?: number | null;
+}
+
+export interface BrewDayLiveSummary {
+  expected_pre_boil_plato: number;
+  effective_grain_kg: number;
+  planned_grain_kg: number;
+  grain_delta_kg: number;
+  actual_total_water_l: number | null;
+  planned_total_water_l: number;
+  measured_evaporation_rate_l_per_h: number | null;
+  evaporation_source: "mid_boil" | "post_boil" | null;
+  projected_post_boil_hot_l: number | null;
+  projected_post_boil_cold_l: number | null;
+  projected_og_plato: number | null;
+  recommended_top_up_water_l: number | null;
+  recommended_boil_delta_min: number | null;
+  status: "on_track" | "high_evaporation" | "low_evaporation" | "no_data";
 }
 
 export interface BrewCalculations {
@@ -678,6 +698,7 @@ export interface BrewCalculations {
   actual_attenuation_pct: number | null;
   actual_abv_pct: number | null;
   actual_efficiency_pct: number | null;
+  brew_day_live?: BrewDayLiveSummary | null;
 
   malts: Array<{
     id: number | null;
@@ -732,6 +753,9 @@ export interface BrewCalculations {
     mash_in_target_temp_c: number;
     infusion_water_l: number;
     decoction_evaporation_l: number;
+    evaporation_pct_per_h?: number;
+    recommended_mash_water_ratio_l_per_kg?: number;
+    mash_thickness_status?: "thick" | "optimal" | "thin";
   };
   water_chemistry: {
     base_residual_alkalinity_dh: number;
@@ -949,8 +973,18 @@ export interface BrewDetail extends BrewableEntity {
   inventory_deducted: boolean;
 
   brewed_at: string | null;
+  actual_grain_delta_kg: number | null;
+  actual_grain_notes: string;
+  actual_mash_water_l: number | null;
+  actual_extra_mash_water_l: number | null;
+  actual_sparge_water_l: number | null;
   measured_pre_boil_volume_l: number | null;
   measured_pre_boil_plato: number | null;
+  actual_mid_boil_min: number | null;
+  actual_mid_boil_volume_l: number | null;
+  actual_mid_boil_plato: number | null;
+  actual_boil_time_min: number | null;
+  actual_top_up_water_l: number | null;
   measured_post_boil_volume_l: number | null;
   measured_og_plato: number | null;
   measured_mash_ph: number | null;

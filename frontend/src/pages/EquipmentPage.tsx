@@ -22,6 +22,7 @@ const EMPTY_EQ = {
   name: "",
   is_default: false,
   mash_efficiency_pct: 65,
+  mash_water_ratio_l_per_kg: 3.5,
   evaporation_rate_l_per_h: 3.0,
   trub_loss_l: 1.5,
   underlet_water_l: 0.0,
@@ -69,6 +70,7 @@ export function EquipmentPage() {
       name: eq.name,
       is_default: eq.is_default,
       mash_efficiency_pct: eq.mash_efficiency_pct,
+      mash_water_ratio_l_per_kg: eq.mash_water_ratio_l_per_kg ?? 3.5,
       evaporation_rate_l_per_h: eq.evaporation_rate_l_per_h,
       trub_loss_l: eq.trub_loss_l,
       underlet_water_l: eq.underlet_water_l,
@@ -201,6 +203,14 @@ export function EquipmentPage() {
                     </div>
                     <div className="font-semibold tabular-nums">
                       {formatNum(eq.mash_efficiency_pct, 1)} %
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-stone-500 dark:text-stone-400">
+                      {tr("Hauptgussfaktor", "Mash Ratio")}
+                    </div>
+                    <div className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+                      1 : {formatNum(eq.mash_water_ratio_l_per_kg ?? 3.5, 1)} L/kg
                     </div>
                   </div>
                   <div>
@@ -347,7 +357,7 @@ export function EquipmentPage() {
             />
           </Field>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Field label={tr("Sudhausausbeute (%)", "Brewhouse Efficiency (%)")}>
               <Input
                 type="number"
@@ -355,6 +365,21 @@ export function EquipmentPage() {
                 value={form.mash_efficiency_pct}
                 onChange={(e) =>
                   setForm({ ...form, mash_efficiency_pct: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <Field
+              label={tr("Hauptgussfaktor (L/kg)", "Default Mash Ratio (L/kg)")}
+              hint={tr("Große Sude/Leistung: 3,8–4,2", "Large/high-power: 3.8–4.2")}
+            >
+              <Input
+                type="number"
+                step="0.1"
+                min={1.5}
+                max={10}
+                value={form.mash_water_ratio_l_per_kg}
+                onChange={(e) =>
+                  setForm({ ...form, mash_water_ratio_l_per_kg: Number(e.target.value) })
                 }
               />
             </Field>

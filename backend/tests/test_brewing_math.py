@@ -511,3 +511,110 @@ def test_decoction_parallel_vessel_metrics_and_review_checks() -> None:
     titles = [f.title for f in review.findings]
     assert any("Dünnmaische vor Dickmaische" in t for t in titles)
     assert any("Mischtemperatur weicht ab" in t for t in titles)
+
+
+def test_mash_water_ratio_recommendation_for_large_high_power_batches() -> None:
+    # Small batch (20 L, 4.5 kg grain, 3.0 L/h) -> 3.5 L/kg is optimal
+    small = bm.recommend_mash_water_ratio(
+        total_grain_kg=4.5,
+        total_water_l=28.8,
+        evaporation_rate_l_per_h=3.0,
+        pre_boil_volume_l=25.3,
+        current_ratio_l_per_kg=3.5,
+        mash_tun_volume_l=30.0,
+    )
+    assert small.mash_thickness_status == "optimal"
+    assert 3.4 <= small.recommended_ratio_l_per_kg <= 3.7
+
+    # Large batch with high-power burner (50 L, 11.5 kg grain, 6.5 L/h) -> 3.4 L/kg flagged as thick
+    large = bm.recommend_mash_water_ratio(
+        total_grain_kg=11.5,
+        total_water_l=72.0,
+        evaporation_rate_l_per_h=6.5,
+        pre_boil_volume_l=62.0,
+        current_ratio_l_per_kg=3.4,
+        mash_tun_volume_l=65.0,
+    )
+    assert large.recommended_ratio_l_per_kg >= 3.9
+    assert large.mash_thickness_status == "thick"
+    assert large.evaporation_pct_per_h == pytest.approx(10.5, abs=0.2)
+
+    # Vessel limit clamp: small mash tun prevents recommending overflow
+    tight_tun = bm.recommend_mash_water_ratio(
+        total_grain_kg=12.0,
+        total_water_l=75.0,
+        evaporation_rate_l_per_h=6.5,
+        pre_boil_volume_l=62.0,
+        current_ratio_l_per_kg=3.2,
+        mash_tun_volume_l=48.0,
+    )
+    assert tight_tun.recommended_ratio_l_per_kg <= 3.2
+
+
+def test_expected_pre_boil_plato_and_live_mid_boil_evaporation_corrections() -> None:
+    wb = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.8,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+    )
+
+    exp_pre = bm.calculate_expected_pre_boil_plato(
+        target_og_plato=12.5,
+        pre_boil_volume_l=wb.pre_boil_volume_l,
+        post_boil_hot_volume_l=wb.post_boil_hot_volume_l,
+    )
+    assert 10.8 <= exp_pre <= 11.3
+
+    # High burner power scenario: 25.3 L pre-boil, after 30 min only 22.3 L left -> real boil-off = 6.0 L/h!
+    live_high = bm.calculate_brew_day_live_status(
+        target_volume_l=20.0,
+        target_og_plato=12.5,
+        planned_grain_kg=4.5,
+        water_balance=wb,
+        planned_boil_time_min=60,
+        planned_evaporation_rate_l_per_h=3.0,
+        trub_loss_l=1.5,
+        cooling_shrinkage_pct=4.0,
+        actual_grain_delta_kg=0.5,
+        actual_extra_mash_water_l=2.0,
+        measured_pre_boil_volume_l=25.3,
+        measured_pre_boil_plato=11.1,
+        actual_mid_boil_min=30,
+        actual_mid_boil_volume_l=22.3,
+    )
+    assert live_high.effective_grain_kg == pytest.approx(5.0, abs=0.01)
+    assert live_high.actual_total_water_l == pytest.approx(wb.total_water_l + 2.0, abs=0.05)
+    assert live_high.evaporation_source == "mid_boil"
+    assert live_high.measured_evaporation_rate_l_per_h == pytest.approx(6.0, abs=0.05)
+    assert live_high.status == "high_evaporation"
+    assert live_high.projected_post_boil_hot_l == pytest.approx(19.3, abs=0.1)
+    assert live_high.projected_og_plato is not None and live_high.projected_og_plato > 13.5
+    assert live_high.recommended_top_up_water_l is not None and live_high.recommended_top_up_water_l > 2.0
+
+    # Low evaporation scenario: 25.3 L pre-boil, after 30 min still 24.5 L -> real boil-off = 1.6 L/h
+    live_low = bm.calculate_brew_day_live_status(
+        target_volume_l=20.0,
+        target_og_plato=12.5,
+        planned_grain_kg=4.5,
+        water_balance=wb,
+        planned_boil_time_min=60,
+        planned_evaporation_rate_l_per_h=3.5,
+        trub_loss_l=1.5,
+        cooling_shrinkage_pct=4.0,
+        measured_pre_boil_volume_l=25.3,
+        measured_pre_boil_plato=11.0,
+        actual_mid_boil_min=30,
+        actual_mid_boil_volume_l=24.5,
+    )
+    assert live_low.status == "low_evaporation"
+    assert live_low.measured_evaporation_rate_l_per_h == pytest.approx(1.6, abs=0.05)
+    assert live_low.recommended_boil_delta_min is not None and live_low.recommended_boil_delta_min > 15
+

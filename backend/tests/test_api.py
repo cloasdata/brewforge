@@ -1183,3 +1183,104 @@ async def test_maturation_status_and_landing_historical_brews(client: AsyncTestC
         assert item["status"] == "verbraucht"
         assert "malts" not in item and "hops" not in item and "costs" not in item
 
+
+@pytest.mark.asyncio
+async def test_brew_day_actuals_mid_boil_correction_and_equipment_ratio_calibration(
+    client: AsyncTestClient,
+) -> None:
+    """Verify equipment mash ratio default, brew-day ad-hoc actuals, mid-boil gauging & public privacy."""
+    # 1. Equipment with custom default mash water ratio (4.0 L/kg) and high evaporation
+    eq = (
+        await client.post(
+            "/api/equipment",
+            json={
+                "name": "50L Gasbrenner Stark",
+                "mash_efficiency_pct": 65.0,
+                "mash_water_ratio_l_per_kg": 4.0,
+                "evaporation_rate_l_per_h": 6.0,
+                "mash_tun_volume_l": 65.0,
+                "boil_kettle_volume_l": 70.0,
+                "boil_kettle_diameter_cm": 45.0,
+                "boil_kettle_height_cm": 45.0,
+            },
+        )
+    ).json()
+    assert eq["mash_water_ratio_l_per_kg"] == 4.0
+
+    # 2. Creating a brew on that equipment automatically adopts 4.0 L/kg
+    brew = (
+        await client.post(
+            "/api/brews",
+            json={
+                "name": "Erster Gasbrenner-Sud",
+                "equipment_id": eq["id"],
+                "target_volume_l": 40.0,
+                "target_og_plato": 12.5,
+            },
+        )
+    ).json()
+    assert brew["mash_water_ratio_l_per_kg"] == 4.0
+
+    # 3. Log brew-day actuals: +0.5 kg leftover malt, +2 L extra mash water, pre-boil & mid-boil gauging
+    updated = (
+        await client.patch(
+            f"/api/brews/{brew['id']}",
+            json={
+                "malts": [
+                    {
+                        "name": "Pilsner Malz",
+                        "category": "Basismalz",
+                        "share_pct": 100.0,
+                        "amount_kg": 8.0,
+                        "color_ebc": 3.5,
+                        "extract_potential_pct": 80.0,
+                        "max_share_pct": 100.0,
+                        "price_per_kg": 2.5,
+                    }
+                ],
+                "actual_grain_delta_kg": 0.5,
+                "actual_grain_notes": "Rest Pilsner Malz",
+                "actual_extra_mash_water_l": 2.0,
+                "measured_pre_boil_volume_l": 52.0,
+                "measured_pre_boil_plato": 11.2,
+                "actual_mid_boil_min": 30,
+                "actual_mid_boil_volume_l": 47.5,
+                "measured_post_boil_volume_l": 39.5,
+                "measured_og_plato": 12.8,
+            },
+        )
+    ).json()
+    live = updated["calculations"]["brew_day_live"]
+    assert live["grain_delta_kg"] == 0.5
+    assert live["effective_grain_kg"] == pytest.approx(updated["calculations"]["total_grain_kg"] + 0.5, abs=0.01)
+    assert live["evaporation_source"] == "mid_boil"
+    assert live["measured_evaporation_rate_l_per_h"] == pytest.approx(9.0, abs=0.05)
+    assert live["status"] == "high_evaporation"
+    assert live["recommended_top_up_water_l"] is not None and live["recommended_top_up_water_l"] > 0
+
+    # Volume timeline includes the mid-boil gauging checkpoint with actual_volume_l & actual_fill_height_cm
+    mid_pt = next(
+        p for p in updated["calculations"]["volume_timeline"] if p["phase"] == "zwischenpeilung"
+    )
+    assert mid_pt["actual_volume_l"] == 47.5
+    assert mid_pt["actual_fill_height_cm"] is not None
+
+    # 4. Calibrate equipment back from measured brew values
+    cal = (
+        await client.patch(
+            f"/api/equipment/{eq['id']}",
+            json={
+                "mash_efficiency_pct": updated["calculations"]["actual_efficiency_pct"],
+                "evaporation_rate_l_per_h": live["measured_evaporation_rate_l_per_h"],
+            },
+        )
+    ).json()
+    assert cal["evaporation_rate_l_per_h"] == pytest.approx(9.0, abs=0.05)
+
+    # 5. Public beer profile MUST NOT expose brew-day internal deviations or grain notes
+    pub = (await client.get(f"/api/public/brews/{updated['public_token']}")).json()
+    assert "Rest Pilsner Malz" not in str(pub)
+    assert "actual_grain_delta_kg" not in pub
+    assert "actual_mid_boil_volume_l" not in pub
+
+

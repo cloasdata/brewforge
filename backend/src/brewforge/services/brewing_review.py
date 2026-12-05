@@ -52,6 +52,10 @@ def run_brewing_review(
     computed_mash_steps: list[object] | None = None,
     mash_tun_volume_l: float | None = None,
     boil_kettle_volume_l: float | None = None,
+    mash_water_ratio_l_per_kg: float | None = None,
+    recommended_mash_water_ratio_l_per_kg: float | None = None,
+    mash_thickness_status: str | None = None,
+    evaporation_rate_l_per_h: float | None = None,
     water_ra_dh: float | None = None,
     estimated_mash_ph: float | None = None,
     calcium_mg_l: float | None = None,
@@ -339,6 +343,28 @@ def run_brewing_review(
                 message=(
                     f"Durch {underlet_water_l:.1f} L Vorlagewasser sinkt der Nachguss auf {sparge_water_l:.1f} L. "
                     "Prüfe das Hauptguss-Verhältnis, um die Ausbeute nicht zu verlieren."
+                ),
+            )
+        )
+    if (
+        mash_thickness_status == "thick"
+        and mash_water_ratio_l_per_kg is not None
+        and recommended_mash_water_ratio_l_per_kg is not None
+    ):
+        evap_hint = (
+            f" und {evaporation_rate_l_per_h:.1f} L/h Verdampfung"
+            if evaporation_rate_l_per_h is not None and evaporation_rate_l_per_h >= 4.0
+            else ""
+        )
+        findings.append(
+            ReviewFinding(
+                category="Anlage",
+                severity="hinweis",
+                title=f"Maische recht dick (1 : {mash_water_ratio_l_per_kg:.1f} L/kg)",
+                message=(
+                    f"Bei dieser Schüttungsmenge{evap_hint} empfiehlt sich ein dünneres Einmaischen "
+                    f"(Richtwert ca. 1 : {recommended_mash_water_ratio_l_per_kg:.1f} L/kg) gegen Anbrennen "
+                    "und für saubereres Rühren & Läutern."
                 ),
             )
         )

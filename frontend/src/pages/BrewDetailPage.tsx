@@ -5,16 +5,20 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Loader2,
+  MoreVertical,
   Printer,
   QrCode,
+  Ruler,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { ApiError } from "../api/client";
-import { useBrew, usePromoteBrewToRecipe, useUpdateBrew } from "../api/hooks";
+import { useBrew, useEquipment, usePromoteBrewToRecipe, useUpdateBrew } from "../api/hooks";
 import type { BrewDetail, BrewStatus } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
@@ -25,6 +29,7 @@ import { DetailsAndCostsTab } from "../components/workspace/DetailsAndCostsTab";
 import { MashPlanTab } from "../components/workspace/MashPlanTab";
 import { WaterTab } from "../components/workspace/WaterTab";
 import { BrewDayLiveTab } from "../components/workspace/BrewDayLiveTab";
+import { DipstickDrawer } from "../components/workspace/DipstickDrawer";
 import { FermentationTab } from "../components/workspace/FermentationTab";
 import { ReviewPanel } from "../components/workspace/ReviewPanel";
 
@@ -74,8 +79,18 @@ function serializeBrewPayload(d: BrewDetail) {
     grain_temp_c: d.grain_temp_c,
     mash_in_target_temp_c: d.mash_in_target_temp_c,
     brewed_at: d.brewed_at,
+    actual_grain_delta_kg: d.actual_grain_delta_kg,
+    actual_grain_notes: d.actual_grain_notes,
+    actual_mash_water_l: d.actual_mash_water_l,
+    actual_extra_mash_water_l: d.actual_extra_mash_water_l,
+    actual_sparge_water_l: d.actual_sparge_water_l,
     measured_pre_boil_volume_l: d.measured_pre_boil_volume_l,
     measured_pre_boil_plato: d.measured_pre_boil_plato,
+    actual_mid_boil_min: d.actual_mid_boil_min,
+    actual_mid_boil_volume_l: d.actual_mid_boil_volume_l,
+    actual_mid_boil_plato: d.actual_mid_boil_plato,
+    actual_boil_time_min: d.actual_boil_time_min,
+    actual_top_up_water_l: d.actual_top_up_water_l,
     measured_post_boil_volume_l: d.measured_post_boil_volume_l,
     measured_og_plato: d.measured_og_plato,
     measured_mash_ph: d.measured_mash_ph,
@@ -108,6 +123,7 @@ export function BrewDetailPage() {
   const navigate = useNavigate();
   const brewId = Number(id);
   const { data: brew, isLoading, isError } = useBrew(brewId);
+  const { data: equipmentList = [] } = useEquipment();
   const updateBrew = useUpdateBrew(brewId);
   const promoteToRecipe = usePromoteBrewToRecipe(brewId);
 
@@ -116,6 +132,9 @@ export function BrewDetailPage() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [dipstickOpen, setDipstickOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileKpiExpanded, setMobileKpiExpanded] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [includeQrUnlock, setIncludeQrUnlock] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -179,11 +198,150 @@ export function BrewDetailPage() {
   };
 
   const calc = draft.calculations;
+  const linkedEquipment = equipmentList.find((e) => e.id === draft.equipment_id) ?? null;
 
   return (
-    <div className="space-y-5">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Compact Mobile Header */}
+      <div className="md:hidden space-y-2">
+        <div className="flex items-center gap-2">
+          <Link
+            to="/sude"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-300 tabular-nums shrink-0">
+                #{draft.brew_number}
+              </span>
+              <h1 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">
+                {draft.name}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-500">
+              <span className={`rounded px-1.5 py-0.2 font-semibold ${statusBadgeStyle(draft.status)}`}>
+                {dict.status[draft.status]}
+              </span>
+              {!isReadOnly && (
+                <span className="inline-flex items-center gap-1">
+                  {saveState === "saving" ? (
+                    <Loader2 className="h-3 w-3 animate-spin text-amber-600" />
+                  ) : (
+                    <Check className="h-3 w-3 text-emerald-600" />
+                  )}
+                  {saveState === "saving" ? tr("Speichert…", "Saving…") : tr("Gespeichert", "Saved")}
+                </span>
+              )}
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setDipstickOpen(true)}
+            className="shrink-0"
+          >
+            <Ruler className="h-4 w-4 text-sky-600" />
+            {tr("Peilen", "Gauge")}
+          </Button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={tr("Weitere Aktionen", "More actions")}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 cursor-pointer"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 space-y-2.5 shadow-sm">
+            <div className="grid grid-cols-12 gap-2">
+              <Input
+                disabled={isReadOnly}
+                value={draft.name}
+                onChange={(e) => handlePatch({ name: e.target.value })}
+                className="col-span-8 text-sm font-semibold"
+              />
+              <Input
+                type="number"
+                min={1}
+                max={999999}
+                disabled={isReadOnly}
+                value={draft.brew_number}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isInteger(n) && n >= 1) handlePatch({ brew_number: n });
+                }}
+                className="col-span-4 text-sm font-bold tabular-nums"
+              />
+            </div>
+            <Select
+              disabled={isReadOnly}
+              value={draft.status}
+              onChange={(e) => handlePatch({ status: e.target.value as BrewStatus })}
+              className={`w-full font-medium ${statusBadgeStyle(draft.status)}`}
+            >
+              {Object.entries(dict.status).map(([k, lbl]) => (
+                <option key={k} value={k}>
+                  {lbl}
+                </option>
+              ))}
+            </Select>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {draft.recipe_id && (
+                <Link
+                  to={`/rezepte/${draft.recipe_id}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-stone-200 dark:border-stone-700 px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-amber-600" />
+                  {draft.recipe_name ?? `#${draft.recipe_id}`}
+                </Link>
+              )}
+              <Link
+                to={`/sude/${draft.id}/steckbrief`}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-300"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> {tr("Steckbrief", "Profile")}
+              </Link>
+              {!isReadOnly && draft.public_token && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setCopiedUrl(false);
+                    setQrModalOpen(true);
+                  }}
+                >
+                  <QrCode className="h-3.5 w-3.5" /> QR
+                </Button>
+              )}
+              <Link
+                to={`/sude/${draft.id}/bericht`}
+                className="inline-flex items-center gap-1 rounded-lg bg-stone-900 dark:bg-stone-700 px-2.5 py-1.5 text-xs font-medium text-white"
+              >
+                <Printer className="h-3.5 w-3.5" /> {tr("Sudbericht", "Sheet")}
+              </Link>
+              {!isReadOnly && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const rec = await promoteToRecipe.mutateAsync();
+                    navigate(`/rezepte/${rec.id}`);
+                  }}
+                >
+                  <BookOpen className="h-3.5 w-3.5" /> {tr("Als Rezept", "Save Recipe")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Top Bar */}
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <Link
             to="/sude"
@@ -271,6 +429,9 @@ export function BrewDetailPage() {
               </Button>
             </>
           )}
+          <Button size="sm" variant="secondary" onClick={() => setDipstickOpen(true)}>
+            <Ruler className="h-3.5 w-3.5 text-sky-600" /> {tr("Peilhilfe", "Dipstick")}
+          </Button>
           <Link
             to={`/sude/${draft.id}/steckbrief`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950"
@@ -304,76 +465,138 @@ export function BrewDetailPage() {
         </div>
       )}
 
-      {/* Persistent Live KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3.5 shadow-xs">
-        <div>
-          <div className="text-[11px] text-stone-500">{tr("Stammwürze", "Original Gravity")}</div>
-          <div className="text-base font-bold tabular-nums">
-            {formatNum(calc.actual_og_plato ?? calc.og_plato, 1)} °P
+      {/* Persistent Live KPI Strip (compact 4-col collapsible on mobile, full 7-col on desktop) */}
+      <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 sm:p-3.5 shadow-xs space-y-2.5">
+        <div className="grid grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-2.5">
+          <div>
+            <div className="text-[10px] sm:text-[11px] text-stone-500">{tr("Stammw.", "OG")}</div>
+            <div className="text-sm sm:text-base font-bold tabular-nums">
+              {formatNum(calc.actual_og_plato ?? calc.og_plato, 1)} °P
+            </div>
+            <div className="hidden sm:block text-[11px] text-stone-400 tabular-nums">
+              SG {formatNum(calc.og_sg, 3)}
+            </div>
           </div>
-          <div className="text-[11px] text-stone-400 tabular-nums">SG {formatNum(calc.og_sg, 3)}</div>
+          <div>
+            <div className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400">
+              {tr("Alkohol", "ABV")}
+            </div>
+            <div className="text-sm sm:text-base font-bold tabular-nums text-amber-800 dark:text-amber-300">
+              {formatNum(calc.actual_abv_pct ?? calc.expected_abv_pct, 1)} %
+            </div>
+            <div className="hidden sm:block text-[11px] text-stone-400">
+              {formatNum(calc.expected_kcal_per_100ml, 0)} kcal/100ml
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400">
+              {tr("Bittere", "IBU")}
+            </div>
+            <div className="text-sm sm:text-base font-bold tabular-nums text-emerald-800 dark:text-emerald-400">
+              {formatNum(calc.total_ibu, 0)}
+            </div>
+            <div className="hidden sm:block text-[11px] text-stone-400">
+              BU/GU {formatNum(calc.bu_gu_ratio, 2)}
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            <div className="text-[11px] text-stone-500">{tr("Farbspanne", "Color Range")}</div>
+            <div className="mt-0.5">
+              <BeerColorBadge
+                ebc={calc.color_ebc}
+                ebcMin={calc.color_ebc_min}
+                ebcMax={calc.color_ebc_max}
+              />
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] sm:text-[11px] text-stone-500">{tr("Schüttung", "Grain")}</div>
+            <div className="text-sm sm:text-base font-bold tabular-nums">
+              {formatNum(calc.brew_day_live?.effective_grain_kg ?? calc.total_grain_kg, 2)} kg
+            </div>
+            <div className="hidden sm:block text-[11px] text-stone-400">
+              {tr("Vorlage", "Underlet")} {formatNum(calc.water_balance.underlet_water_l, 0)} L ·{" "}
+              {tr("NG", "Sparge")} {formatNum(calc.water_balance.sparge_water_l, 1)} L
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            <div className="text-[11px] text-stone-500">{tr("Kosten", "Cost")}</div>
+            <div className="text-base font-bold tabular-nums">
+              {formatNum(calc.costs.total_cost_eur, 2)} €
+            </div>
+            <div className="text-[11px] text-stone-400">
+              {formatNum(calc.costs.cost_per_liter_eur, 2)} €/L
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            <div className="text-[11px] text-stone-500">{tr("Review", "Review")}</div>
+            <button
+              type="button"
+              onClick={() => setTab("review")}
+              className={`mt-0.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold cursor-pointer ${reviewBadgeStyle(
+                calc.review.status
+              )}`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> {calc.review.score}/100
+            </button>
+          </div>
         </div>
-        <div>
-          <div className="text-[11px] text-stone-500 dark:text-stone-400">{tr("Alkohol", "ABV")}</div>
-          <div className="text-base font-bold tabular-nums text-amber-800 dark:text-amber-300">
-            {formatNum(calc.actual_abv_pct ?? calc.expected_abv_pct, 2)} %
-          </div>
-          <div className="text-[11px] text-stone-400">
-            {formatNum(calc.expected_kcal_per_100ml, 0)} kcal/100ml
-          </div>
-        </div>
-        <div>
-          <div className="text-[11px] text-stone-500 dark:text-stone-400">{tr("Bittere", "Bitterness")}</div>
-          <div className="text-base font-bold tabular-nums text-emerald-800 dark:text-emerald-400">
-            {formatNum(calc.total_ibu, 0)} IBU
-          </div>
-          <div className="text-[11px] text-stone-400">BU/GU {formatNum(calc.bu_gu_ratio, 2)}</div>
-        </div>
-        <div>
-          <div className="text-[11px] text-stone-500">{tr("Farbspanne", "Color Range")}</div>
-          <div className="mt-0.5">
-            <BeerColorBadge
-              ebc={calc.color_ebc}
-              ebcMin={calc.color_ebc_min}
-              ebcMax={calc.color_ebc_max}
-            />
-          </div>
-        </div>
-        <div>
-          <div className="text-[11px] text-stone-500">{tr("Schüttung", "Grain Bill")}</div>
-          <div className="text-base font-bold tabular-nums">
-            {formatNum(calc.total_grain_kg, 2)} kg
-          </div>
-          <div className="text-[11px] text-stone-400">
-            {tr("Vorlage", "Underlet")} {formatNum(calc.water_balance.underlet_water_l, 0)} L ·{" "}
-            {tr("NG", "Sparge")} {formatNum(calc.water_balance.sparge_water_l, 1)} L
-          </div>
-        </div>
-        <div>
-          <div className="text-[11px] text-stone-500">{tr("Kosten", "Cost")}</div>
-          <div className="text-base font-bold tabular-nums">
-            {formatNum(calc.costs.total_cost_eur, 2)} €
-          </div>
-          <div className="text-[11px] text-stone-400">
-            {formatNum(calc.costs.cost_per_liter_eur, 2)} €/L
-          </div>
-        </div>
-        <div>
-          <div className="text-[11px] text-stone-500">{tr("Review", "Review")}</div>
+
+        {/* Expandable extra KPIs on mobile/tablet */}
+        <div className="lg:hidden">
+          {mobileKpiExpanded && (
+            <div className="grid grid-cols-3 gap-2 border-t border-stone-100 dark:border-stone-800 pt-2.5 text-xs">
+              <div>
+                <div className="text-[10px] text-stone-500">{tr("Farbe", "Color")}</div>
+                <div className="mt-0.5">
+                  <BeerColorBadge
+                    ebc={calc.color_ebc}
+                    ebcMin={calc.color_ebc_min}
+                    ebcMax={calc.color_ebc_max}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-stone-500">{tr("Kosten", "Cost")}</div>
+                <div className="font-bold tabular-nums">
+                  {formatNum(calc.costs.total_cost_eur, 2)} € ({formatNum(calc.costs.cost_per_liter_eur, 2)} €/L)
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-stone-500">{tr("Review", "Review")}</div>
+                <button
+                  type="button"
+                  onClick={() => setTab("review")}
+                  className={`mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold cursor-pointer ${reviewBadgeStyle(
+                    calc.review.status
+                  )}`}
+                >
+                  <ShieldCheck className="h-3 w-3" /> {calc.review.score}/100
+                </button>
+              </div>
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => setTab("review")}
-            className={`mt-0.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold cursor-pointer ${reviewBadgeStyle(
-              calc.review.status
-            )}`}
+            onClick={() => setMobileKpiExpanded((v) => !v)}
+            className="w-full flex items-center justify-center gap-1 pt-1 text-[11px] font-medium text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
           >
-            <ShieldCheck className="h-3.5 w-3.5" /> {calc.review.score}/100
+            {mobileKpiExpanded ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" /> {tr("Weniger Kennwerte", "Less metrics")}
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" />{" "}
+                {tr("Farbe, Kosten & Review", "Color, Costs & Review")} ({calc.review.score}/100)
+              </>
+            )}
           </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-stone-200 dark:border-stone-800 pb-2">
+      {/* Horizontally Swipeable Single-Row Tabs */}
+      <div className="flex flex-nowrap overflow-x-auto gap-1 border-b border-stone-200 dark:border-stone-800 pb-2 -mx-1 px-1">
         {(
           [
             ["brautag", tr("Brautag Live", "Brew Day Live")],
@@ -381,7 +604,7 @@ export function BrewDetailPage() {
             ["maischplan", tr("Maischplan & Wasser", "Mash Plan & Water")],
             ["wasser", tr("Wasseraufbereitung", "Water Chemistry")],
             ["details", tr("Details, Kosten & QR", "Details, Costs & QR")],
-            ["gaerung", tr("Gärung, Reifung & Abfüllung", "Fermentation, Maturation & Packaging")],
+            ["gaerung", tr("Gärung & Abfüllung", "Fermentation & Bottling")],
             ["review", `${tr("Review", "Review")} (${calc.review.score})`],
           ] as Array<[WorkspaceTab, string]>
         ).map(([k, lbl]) => (
@@ -389,9 +612,9 @@ export function BrewDetailPage() {
             key={k}
             type="button"
             onClick={() => setTab(k)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
               tab === k
-                ? "bg-stone-900 text-white dark:bg-amber-600 shadow-xs"
+                ? "bg-[var(--bf-primary)] text-[var(--bf-primary-fg)] shadow-xs"
                 : "text-stone-600 dark:text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800"
             }`}
           >
@@ -402,7 +625,13 @@ export function BrewDetailPage() {
 
       {tab === "brautag" && (
         <fieldset disabled={isReadOnly} className={isReadOnly ? "opacity-90" : ""}>
-          <BrewDayLiveTab draft={draft} onChange={handlePatch} />
+          <BrewDayLiveTab
+            draft={draft}
+            equipment={linkedEquipment}
+            onChange={handlePatch}
+            onOpenDipstick={() => setDipstickOpen(true)}
+            readOnly={isReadOnly}
+          />
         </fieldset>
       )}
       {tab === "rezept" && (
@@ -427,6 +656,26 @@ export function BrewDetailPage() {
         </fieldset>
       )}
       {tab === "review" && <ReviewPanel review={calc.review} />}
+
+      {/* Floating Dipstick Quick-Access Button (Mobile) */}
+      <button
+        type="button"
+        onClick={() => setDipstickOpen(true)}
+        className="md:hidden fixed bottom-5 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-[var(--bf-primary)] px-4 py-3 text-sm font-bold text-[var(--bf-primary-fg)] shadow-lg ring-2 ring-white/80 dark:ring-stone-900 cursor-pointer print:hidden"
+      >
+        <Ruler className="h-4 w-4" />
+        {tr("Peilen", "Dipstick")}
+      </button>
+
+      {/* Dipstick & Gauging Bottom-Sheet / Drawer */}
+      <DipstickDrawer
+        open={dipstickOpen}
+        onClose={() => setDipstickOpen(false)}
+        draft={draft}
+        equipment={linkedEquipment}
+        onChange={handlePatch}
+        readOnly={isReadOnly}
+      />
 
       {/* Shareable Beer Profile QR-Code & Direct Link Modal */}
       {draft.public_token && (() => {

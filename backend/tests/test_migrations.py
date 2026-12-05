@@ -236,6 +236,7 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
 
             eq = (await session.execute(select(Equipment))).scalar_one()
             assert eq.name == "Einkocher Prod"
+            assert eq.mash_water_ratio_l_per_kg == pytest.approx(3.5)
             assert eq.boil_kettle_diameter_cm is None
 
             rec = (await session.execute(select(Recipe))).scalar_one()
@@ -262,6 +263,16 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert brew.water_description == ""
             assert brew.fermentation_days is None
             assert brew.maturation_temp_c is None
+            assert brew.actual_grain_delta_kg is None
+            assert brew.actual_grain_notes == ""
+            assert brew.actual_mash_water_l is None
+            assert brew.actual_extra_mash_water_l is None
+            assert brew.actual_sparge_water_l is None
+            assert brew.actual_mid_boil_min is None
+            assert brew.actual_mid_boil_volume_l is None
+            assert brew.actual_mid_boil_plato is None
+            assert brew.actual_boil_time_min is None
+            assert brew.actual_top_up_water_l is None
 
             yeast = (await session.execute(select(Yeast))).scalar_one()
             assert yeast.name == "Saflager W-34/70"
