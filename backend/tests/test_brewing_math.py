@@ -618,3 +618,97 @@ def test_expected_pre_boil_plato_and_live_mid_boil_evaporation_corrections() -> 
     assert live_low.measured_evaporation_rate_l_per_h == pytest.approx(1.6, abs=0.05)
     assert live_low.recommended_boil_delta_min is not None and live_low.recommended_boil_delta_min > 15
 
+
+def test_lauter_efficiency_models_decoction_boost_and_dynamic_efficiency() -> None:
+    # 1. Lauter efficiency ordering across sparging methods
+    eta_no = bm.calculate_lauter_efficiency(16.0, 13.0, 4.3, "no_sparge")
+    eta_b1 = bm.calculate_lauter_efficiency(16.0, 13.0, 4.3, "batch_sparge_1")
+    eta_b2 = bm.calculate_lauter_efficiency(16.0, 13.0, 4.3, "batch_sparge_2")
+    eta_fly = bm.calculate_lauter_efficiency(16.0, 13.0, 4.3, "fly_sparge")
+    assert eta_no < eta_b1 < eta_b2 < eta_fly < 1.0
+
+    # 2. Degressive decoction bonus (thick > thin, capped at +5% relative)
+    c1, f1 = bm.calculate_decoction_efficiency_factor(
+        [{"step_type": "dekoktion", "decoction_form": "dickmaische"}]
+    )
+    c2, f2 = bm.calculate_decoction_efficiency_factor(
+        [
+            {"step_type": "dekoktion", "decoction_form": "dickmaische"},
+            {"step_type": "dekoktion", "decoction_form": "dickmaische"},
+        ]
+    )
+    c_thin, f_thin = bm.calculate_decoction_efficiency_factor(
+        [{"step_type": "dekoktion", "decoction_form": "duennmaische"}]
+    )
+    c_many, f_many = bm.calculate_decoction_efficiency_factor(
+        [{"step_type": "dekoktion", "decoction_form": "dickmaische"}] * 5
+    )
+    assert c1 == 1 and f1 == pytest.approx(1.025, abs=0.001)
+    assert c2 == 2 and f2 == pytest.approx(1.037, abs=0.001)
+    assert c_thin == 1 and f_thin < f1
+    assert c_many == 5 and f_many == pytest.approx(1.05, abs=0.001)
+
+    # 3. High-evaporation decoction brew boosts efficiency; high-gravity Doppelbock reduces it
+    wb_dec = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=90,
+        evaporation_rate_l_per_h=4.5,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+        decoction_evaporation_l=1.0,
+    )
+    dyn_dec = bm.calculate_dynamic_efficiency(
+        base_efficiency_pct=65.0,
+        efficiency_mode="dynamic",
+        lauter_method="fly_sparge",
+        target_volume_l=20.0,
+        total_grain_kg=4.5,
+        water_balance=wb_dec,
+        grain_absorption_l_per_kg=0.96,
+        trub_loss_l=1.5,
+        mash_steps=[
+            {"step_type": "dekoktion", "decoction_form": "dickmaische"},
+            {"step_type": "dekoktion", "decoction_form": "dickmaische"},
+        ],
+    )
+    assert dyn_dec.lauter_factor > 1.005
+    assert dyn_dec.decoction_factor > 1.03
+    assert dyn_dec.predicted_efficiency_pct >= 67.5
+    assert dyn_dec.effective_efficiency_pct == dyn_dec.predicted_efficiency_pct
+
+    wb_bock = bm.calculate_water_balance(
+        target_volume_l=20.0,
+        total_grain_kg=7.8,
+        mash_water_ratio_l_per_kg=3.5,
+        boil_time_min=60,
+        evaporation_rate_l_per_h=2.5,
+        trub_loss_l=1.5,
+        underlet_water_l=0.0,
+        grain_absorption_l_per_kg=0.96,
+        cooling_shrinkage_pct=4.0,
+        grain_temp_c=20.0,
+        mash_in_target_temp_c=63.0,
+    )
+    dyn_bock = bm.calculate_dynamic_efficiency(
+        base_efficiency_pct=65.0,
+        efficiency_mode="manual",
+        lauter_method="fly_sparge",
+        target_volume_l=20.0,
+        total_grain_kg=7.8,
+        water_balance=wb_bock,
+        grain_absorption_l_per_kg=0.96,
+        trub_loss_l=1.5,
+        mash_steps=[{"step_type": "temperatur", "temp_c": 67.0}],
+    )
+    assert dyn_bock.lauter_factor < 0.90
+    assert dyn_bock.predicted_efficiency_pct < 60.0
+    # In manual mode, effective efficiency stays at base_efficiency_pct
+    assert dyn_bock.effective_efficiency_pct == 65.0
+
+

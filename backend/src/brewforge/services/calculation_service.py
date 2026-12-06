@@ -9,6 +9,7 @@ from brewforge.schemas.calculations import (
     BrewingReviewSchema,
     CarbonationSchema,
     CostBreakdownSchema,
+    EfficiencyModelSchema,
     EnergyEstimateSchema,
     FermentationPlanSchema,
     FermentationPointSchema,
@@ -56,8 +57,95 @@ def _misc_sugar_extract_kg(miscs: list[object], target_volume_l: float) -> float
 def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     """Calculates all brewing metrics, mash schedule, water chemistry, costs & technical review."""
     is_brew = isinstance(entity, Brew)
+    eq = entity.equipment
     target_vol = max(0.1, float(entity.target_volume_l))
     sugar_extract_kg = _misc_sugar_extract_kg(list(entity.miscs), target_vol)
+
+    # Pre-extract mash step dicts so dynamic efficiency can evaluate decoction & infusion water
+    mash_steps_dicts: list[dict[str, object]] = [
+        {
+            "name": s.name,
+            "step_type": s.step_type,
+            "temp_c": s.temp_c,
+            "duration_min": s.duration_min,
+            "ramp_rate_c_per_min": s.ramp_rate_c_per_min,
+            "infusion_water_temp_c": s.infusion_water_temp_c,
+            "infusion_water_l_override": getattr(s, "infusion_water_l_override", None),
+            "decoction_boil_min": s.decoction_boil_min,
+            "decoction_rest_temp_c": getattr(s, "decoction_rest_temp_c", None),
+            "decoction_rest_min": getattr(s, "decoction_rest_min", None),
+            "decoction_form": getattr(s, "decoction_form", "dickmaische") or "dickmaische",
+            "decoction_share_override_pct": getattr(s, "decoction_share_override_pct", None),
+            "grain_share_pct": getattr(s, "grain_share_pct", None),
+            "malt_target": getattr(s, "malt_target", "hauptmaische") or "hauptmaische",
+            "notes": s.notes,
+        }
+        for s in entity.mash_steps
+    ]
+    eff_mash_in_temp = bm.effective_mash_in_target_temp(
+        mash_steps_dicts, float(entity.mash_in_target_temp_c)
+    )
+    eff_mode = str(getattr(entity, "efficiency_mode", "manual") or "manual")
+    lauter_method = str(getattr(entity, "lauter_method", "fly_sparge") or "fly_sparge")
+    base_eff_pct = float(entity.mash_efficiency_pct)
+
+    # Estimate decoction evaporation early (independent of grain mass)
+    prelim_dec_boil_min = sum(
+        int(s.get("decoction_boil_min") or 15)  # type: ignore[arg-type]
+        for s in mash_steps_dicts
+        if str(s.get("step_type", "")).lower() == "dekoktion"
+    )
+    prelim_dec_evap_l = (entity.evaporation_rate_l_per_h * 0.5) * (prelim_dec_boil_min / 60.0)
+
+    # Resolve effective efficiency (damped fixed-point iteration in dynamic mode)
+    effective_efficiency_pct = base_eff_pct
+    if eff_mode == "dynamic":
+        est_eff = base_eff_pct
+        for _ in range(6):
+            if entity.og_mode == "free_grain":
+                est_grain = sum(max(0.0, float(m.amount_kg)) for m in entity.malts)
+            else:
+                est_grain = bm.calculate_total_grain_kg(
+                    target_volume_l=target_vol,
+                    target_og_plato=float(entity.target_og_plato),
+                    mash_efficiency_pct=est_eff,
+                    sugar_extract_kg=sugar_extract_kg,
+                )
+            est_wb = bm.calculate_water_balance(
+                target_volume_l=target_vol,
+                total_grain_kg=est_grain,
+                mash_water_ratio_l_per_kg=entity.mash_water_ratio_l_per_kg,
+                boil_time_min=entity.boil_time_min,
+                evaporation_rate_l_per_h=entity.evaporation_rate_l_per_h,
+                trub_loss_l=entity.trub_loss_l,
+                underlet_water_l=entity.underlet_water_l,
+                grain_absorption_l_per_kg=entity.grain_absorption_l_per_kg,
+                cooling_shrinkage_pct=entity.cooling_shrinkage_pct,
+                grain_temp_c=entity.grain_temp_c,
+                mash_in_target_temp_c=eff_mash_in_temp,
+                decoction_evaporation_l=prelim_dec_evap_l,
+            )
+            est_dyn = bm.calculate_dynamic_efficiency(
+                base_efficiency_pct=base_eff_pct,
+                efficiency_mode="dynamic",
+                lauter_method=lauter_method,
+                target_volume_l=target_vol,
+                total_grain_kg=est_grain,
+                water_balance=est_wb,
+                grain_absorption_l_per_kg=entity.grain_absorption_l_per_kg,
+                trub_loss_l=entity.trub_loss_l,
+                mash_steps=mash_steps_dicts,
+                ref_lauter_method=eq.lauter_method if eq else lauter_method,
+                ref_underlet_water_l=eq.underlet_water_l if eq else entity.underlet_water_l,
+                ref_trub_loss_l=eq.trub_loss_l if eq else entity.trub_loss_l,
+                ref_kettle_volume_l=eq.boil_kettle_volume_l if eq else None,
+            )
+            next_eff = est_dyn.effective_efficiency_pct
+            if abs(next_eff - est_eff) < 0.03:
+                est_eff = next_eff
+                break
+            est_eff = (est_eff + next_eff) / 2.0
+        effective_efficiency_pct = round(est_eff, 1)
 
     # 1. Grain bill & original gravity (two modes: target_og vs. free_grain) + EBC color range
     malt_items: list[MaltCalculationItem] = []
@@ -71,7 +159,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         effective_og_plato = bm.calculate_og_from_grain_kg(
             total_grain_kg=total_grain_kg,
             target_volume_l=target_vol,
-            mash_efficiency_pct=entity.mash_efficiency_pct,
+            mash_efficiency_pct=effective_efficiency_pct,
             sugar_extract_kg=sugar_extract_kg,
         )
         malt_share_sum = 100.0 if total_grain_kg > 0 else 0.0
@@ -100,7 +188,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         total_grain_kg = bm.calculate_total_grain_kg(
             target_volume_l=target_vol,
             target_og_plato=effective_og_plato,
-            mash_efficiency_pct=entity.mash_efficiency_pct,
+            mash_efficiency_pct=effective_efficiency_pct,
             sugar_extract_kg=sugar_extract_kg,
         )
         malt_share_sum = sum(float(m.share_pct) for m in entity.malts)
@@ -335,30 +423,6 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
     bu_gu_ratio = round(total_ibu / gu, 2) if gu > 0.1 else 0.0
 
     # 4. Water balance (incl. underlet water & schedule-driven mash-in target temp)
-    mash_steps_dicts: list[dict[str, object]] = [
-        {
-            "name": s.name,
-            "step_type": s.step_type,
-            "temp_c": s.temp_c,
-            "duration_min": s.duration_min,
-            "ramp_rate_c_per_min": s.ramp_rate_c_per_min,
-            "infusion_water_temp_c": s.infusion_water_temp_c,
-            "infusion_water_l_override": getattr(s, "infusion_water_l_override", None),
-            "decoction_boil_min": s.decoction_boil_min,
-            "decoction_rest_temp_c": getattr(s, "decoction_rest_temp_c", None),
-            "decoction_rest_min": getattr(s, "decoction_rest_min", None),
-            "decoction_form": getattr(s, "decoction_form", "dickmaische") or "dickmaische",
-            "decoction_share_override_pct": getattr(s, "decoction_share_override_pct", None),
-            "grain_share_pct": getattr(s, "grain_share_pct", None),
-            "malt_target": getattr(s, "malt_target", "hauptmaische") or "hauptmaische",
-            "notes": s.notes,
-        }
-        for s in entity.mash_steps
-    ]
-    eff_mash_in_temp = bm.effective_mash_in_target_temp(
-        mash_steps_dicts, float(entity.mash_in_target_temp_c)
-    )
-
     wb_initial = bm.calculate_water_balance(
         target_volume_l=target_vol,
         total_grain_kg=total_grain_kg,
@@ -420,7 +484,6 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         decoction_evaporation_l=decoction_evap_l,
     )
 
-    eq = entity.equipment
     ratio_rec = bm.recommend_mash_water_ratio(
         total_grain_kg=total_grain_kg,
         total_water_l=wb.total_water_l,
@@ -570,6 +633,23 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
 
         if pitch_pt is not None and entity.measured_post_boil_volume_l is not None:
             pitch_pt.actual_volume_l = round(entity.measured_post_boil_volume_l, 2)
+
+    # 5b. Final transparent efficiency model breakdown (with exact final water balance incl. infusion/decoction)
+    dyn_eff = bm.calculate_dynamic_efficiency(
+        base_efficiency_pct=base_eff_pct,
+        efficiency_mode=eff_mode,
+        lauter_method=lauter_method,
+        target_volume_l=target_vol,
+        total_grain_kg=total_grain_kg,
+        water_balance=wb,
+        grain_absorption_l_per_kg=entity.grain_absorption_l_per_kg,
+        trub_loss_l=entity.trub_loss_l,
+        mash_steps=mash_steps_dicts,
+        ref_lauter_method=eq.lauter_method if eq else lauter_method,
+        ref_underlet_water_l=eq.underlet_water_l if eq else entity.underlet_water_l,
+        ref_trub_loss_l=eq.trub_loss_l if eq else entity.trub_loss_l,
+        ref_kettle_volume_l=eq.boil_kettle_volume_l if eq else None,
+    )
 
     # 6. Water treatment (incl. ratio per 10 L & optional 2-water blending / RO dilution)
     effective_water_adds: list[WaterAdditionCalculationItem] = []
@@ -758,6 +838,28 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
                 1,
             )
 
+    normalized_actual_base_eff = (
+        round(max(20.0, min(95.0, actual_efficiency / max(0.5, dyn_eff.combined_factor))), 1)
+        if actual_efficiency is not None
+        else None
+    )
+    efficiency_model = EfficiencyModelSchema(
+        mode=dyn_eff.mode,  # type: ignore[arg-type]
+        lauter_method=dyn_eff.lauter_method,  # type: ignore[arg-type]
+        base_efficiency_pct=dyn_eff.base_efficiency_pct,
+        predicted_efficiency_pct=dyn_eff.predicted_efficiency_pct,
+        effective_efficiency_pct=effective_efficiency_pct if eff_mode == "dynamic" else dyn_eff.effective_efficiency_pct,
+        lauter_efficiency_pct=dyn_eff.lauter_efficiency_pct,
+        ref_lauter_efficiency_pct=dyn_eff.ref_lauter_efficiency_pct,
+        lauter_factor=dyn_eff.lauter_factor,
+        decoction_count=dyn_eff.decoction_count,
+        decoction_factor=dyn_eff.decoction_factor,
+        trub_factor=dyn_eff.trub_factor,
+        combined_factor=dyn_eff.combined_factor,
+        sparge_to_mash_ratio=dyn_eff.sparge_to_mash_ratio,
+        normalized_actual_base_efficiency_pct=normalized_actual_base_eff,
+    )
+
     # 8. Carbonation
     bottling_vol = (
         (entity.bottled_volume_l or entity.measured_post_boil_volume_l or target_vol)
@@ -922,7 +1024,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         estimated_mash_ph=water_chemistry.estimated_mash_ph if water_chemistry else None,
         calcium_mg_l=water_chemistry.calcium_mg_l if water_chemistry else None,
         actual_efficiency_pct=actual_efficiency,
-        target_efficiency_pct=entity.mash_efficiency_pct if is_brew else None,
+        target_efficiency_pct=efficiency_model.effective_efficiency_pct if is_brew else None,
     )
     review = BrewingReviewSchema(
         score=review_res.score,
@@ -967,6 +1069,7 @@ def compute_calculations(entity: Recipe | Brew) -> BrewCalculationsSchema:
         actual_attenuation_pct=actual_evg,
         actual_abv_pct=actual_abv,
         actual_efficiency_pct=actual_efficiency,
+        efficiency_model=efficiency_model,
         brew_day_live=brew_day_live,
         malts=malt_items,
         hops=hop_items,

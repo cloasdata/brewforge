@@ -167,6 +167,12 @@ async def create_brew(session: AsyncSession, payload: BrewCreate) -> Brew:
             else eq.mash_water_ratio_l_per_kg
         ),
         mash_efficiency_pct=eq.mash_efficiency_pct if eq else 65.0,
+        efficiency_mode=payload.efficiency_mode,
+        lauter_method=(
+            payload.lauter_method
+            if "lauter_method" in payload.model_fields_set or eq is None
+            else eq.lauter_method
+        ),
         evaporation_rate_l_per_h=eq.evaporation_rate_l_per_h if eq else 3.0,
         trub_loss_l=eq.trub_loss_l if eq else 1.5,
         underlet_water_l=eq.underlet_water_l if eq else 0.0,
@@ -215,6 +221,7 @@ async def update_brew(session: AsyncSession, brew: Brew, payload: BrewUpdate) ->
         if new_eq:
             update_data.setdefault("mash_water_ratio_l_per_kg", new_eq.mash_water_ratio_l_per_kg)
             update_data.setdefault("mash_efficiency_pct", new_eq.mash_efficiency_pct)
+            update_data.setdefault("lauter_method", new_eq.lauter_method)
             update_data.setdefault("evaporation_rate_l_per_h", new_eq.evaporation_rate_l_per_h)
             update_data.setdefault("trub_loss_l", new_eq.trub_loss_l)
             update_data.setdefault("underlet_water_l", new_eq.underlet_water_l)
@@ -382,6 +389,8 @@ async def promote_brew_to_recipe(session: AsyncSession, brew: Brew) -> Recipe:
         boil_time_min=brew.boil_time_min,
         mash_water_ratio_l_per_kg=brew.mash_water_ratio_l_per_kg,
         mash_efficiency_pct=brew.mash_efficiency_pct,
+        efficiency_mode=brew.efficiency_mode,
+        lauter_method=brew.lauter_method,
         evaporation_rate_l_per_h=brew.evaporation_rate_l_per_h,
         trub_loss_l=brew.trub_loss_l,
         underlet_water_l=brew.underlet_water_l,

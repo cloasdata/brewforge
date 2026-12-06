@@ -167,6 +167,190 @@ def calculate_actual_efficiency_pct(
 
 
 # ---------------------------------------------------------------------------
+# Process-Based Dynamic Brewhouse Efficiency (Lauter Ratio, Decoction & Trub)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DynamicEfficiencyResult:
+    mode: str  # manual | dynamic
+    lauter_method: str  # fly_sparge | batch_sparge_1 | batch_sparge_2 | no_sparge
+    base_efficiency_pct: float
+    predicted_efficiency_pct: float
+    effective_efficiency_pct: float
+    lauter_efficiency_pct: float
+    ref_lauter_efficiency_pct: float
+    lauter_factor: float
+    decoction_count: int
+    decoction_factor: float
+    trub_factor: float
+    combined_factor: float
+    sparge_to_mash_ratio: float
+
+
+def calculate_lauter_efficiency(
+    mash_liquid_l: float,
+    sparge_water_l: float,
+    grain_absorption_l: float,
+    lauter_method: str = "fly_sparge",
+) -> float:
+    """Analytical lauter efficiency (0..1) from mash/sparge liquid balance & lautering method.
+
+    Models (after Kai Troester / Braukaiser & packed-bed displacement theory):
+    - no_sparge:      1 - (V_abs / V_mash)
+    - batch_sparge_1: 1 - (V_abs / V_mash) * (V_abs / (V_abs + V_sparge))
+    - batch_sparge_2: 1 - (V_abs / V_mash) * (V_abs / (V_abs + V_sparge / 2))^2
+    - fly_sparge:     1 - (V_abs / V_mash) * exp(-0.65 * (V_sparge / V_abs))
+    """
+    v_mash = max(0.1, mash_liquid_l)
+    v_abs = max(0.05, grain_absorption_l)
+    v_sparge = max(0.0, sparge_water_l)
+    retained_first_run = min(0.95, v_abs / v_mash)
+
+    method = (lauter_method or "fly_sparge").lower()
+    if method == "no_sparge" or v_sparge <= 0.01:
+        eff = 1.0 - retained_first_run
+    elif method == "batch_sparge_1":
+        eff = 1.0 - retained_first_run * (v_abs / (v_abs + v_sparge))
+    elif method == "batch_sparge_2":
+        eff = 1.0 - retained_first_run * ((v_abs / (v_abs + (v_sparge / 2.0))) ** 2)
+    else:
+        # Continuous fly sparge with realistic dispersion / channeling factor k = 0.65
+        eff = 1.0 - retained_first_run * math.exp(-0.65 * (v_sparge / v_abs))
+
+    return max(0.10, min(0.995, eff))
+
+
+def calculate_decoction_efficiency_factor(
+    mash_steps: list[dict[str, object]],
+) -> tuple[int, float]:
+    """Degressive conversion efficiency boost from decoction steps (capped at +5% relative).
+
+    Thick mash (Dickmaische): +2.5% (1st), +1.2% (2nd), +0.6% (3rd+)
+    Thin/liquid mash:         +1.0% (1st), +0.5% (2nd), +0.25% (3rd+)
+    """
+    thick_schedule = (0.025, 0.012, 0.006)
+    thin_schedule = (0.010, 0.005, 0.0025)
+    thick_idx = 0
+    thin_idx = 0
+    bonus = 0.0
+    dec_count = 0
+
+    for step in mash_steps:
+        if str(step.get("step_type", "")).lower() != "dekoktion":
+            continue
+        dec_count += 1
+        form = str(step.get("decoction_form", "dickmaische") or "dickmaische").lower()
+        if form in ("duennmaische", "laeutermaische"):
+            bonus += thin_schedule[min(thin_idx, len(thin_schedule) - 1)]
+            thin_idx += 1
+        else:
+            bonus += thick_schedule[min(thick_idx, len(thick_schedule) - 1)]
+            thick_idx += 1
+
+    capped_bonus = min(0.05, bonus)
+    return dec_count, round(1.0 + capped_bonus, 4)
+
+
+def calculate_dynamic_efficiency(
+    *,
+    base_efficiency_pct: float,
+    efficiency_mode: str,
+    lauter_method: str,
+    target_volume_l: float,
+    total_grain_kg: float,
+    water_balance: WaterBalance,
+    grain_absorption_l_per_kg: float,
+    trub_loss_l: float,
+    mash_steps: list[dict[str, object]],
+    ref_lauter_method: str | None = None,
+    ref_underlet_water_l: float = 0.0,
+    ref_trub_loss_l: float | None = None,
+    ref_kettle_volume_l: float | None = None,
+) -> DynamicEfficiencyResult:
+    """Estimate process-adjusted brewhouse efficiency relative to a standard 12.5 °P infusion brew."""
+    mode = "dynamic" if efficiency_mode == "dynamic" else "manual"
+    method = lauter_method or "fly_sparge"
+    ref_method = ref_lauter_method or method
+
+    # 1. Reference standard brew on the same system scale (12.5 °P, 1:3.5 mash, 12%/h boil-off, infusion)
+    ref_vol = (
+        max(10.0, ref_kettle_volume_l * 0.65)
+        if ref_kettle_volume_l is not None and ref_kettle_volume_l > 0
+        else max(10.0, target_volume_l)
+    )
+    ref_trub = ref_trub_loss_l if ref_trub_loss_l is not None else trub_loss_l
+    ref_grain_kg = calculate_total_grain_kg(
+        target_volume_l=ref_vol,
+        target_og_plato=12.5,
+        mash_efficiency_pct=max(20.0, base_efficiency_pct),
+    )
+    ref_abs_l = max(0.05, ref_grain_kg * grain_absorption_l_per_kg)
+    ref_evap_l = ref_vol * 0.12
+    ref_total_water_l = ref_vol + max(0.0, ref_trub) + ref_evap_l + ref_abs_l
+    ref_mash_l = min(ref_total_water_l, ref_grain_kg * 3.5)
+    ref_sparge_l = max(0.0, ref_total_water_l - ref_mash_l - max(0.0, ref_underlet_water_l))
+    ref_lauter = calculate_lauter_efficiency(
+        mash_liquid_l=ref_mash_l,
+        sparge_water_l=ref_sparge_l,
+        grain_absorption_l=ref_abs_l,
+        lauter_method=ref_method,
+    )
+
+    # 2. Actual brew lauter efficiency
+    actual_mash_liquid_l = max(
+        0.1,
+        water_balance.mash_water_l + water_balance.infusion_water_l - water_balance.decoction_evaporation_l,
+    )
+    actual_abs_l = max(0.05, total_grain_kg * grain_absorption_l_per_kg)
+    actual_lauter = (
+        calculate_lauter_efficiency(
+            mash_liquid_l=actual_mash_liquid_l,
+            sparge_water_l=water_balance.sparge_water_l,
+            grain_absorption_l=actual_abs_l,
+            lauter_method=method,
+        )
+        if total_grain_kg > 0.05
+        else ref_lauter
+    )
+    lauter_factor = max(0.65, min(1.18, actual_lauter / max(0.10, ref_lauter)))
+
+    # 3. Decoction conversion bonus
+    dec_count, decoction_factor = calculate_decoction_efficiency_factor(mash_steps)
+
+    # 4. Kettle trub transfer factor (captures small batches with fixed dead space)
+    ref_trub_eff = ref_vol / max(0.1, ref_vol + max(0.0, ref_trub))
+    actual_trub_eff = target_volume_l / max(0.1, target_volume_l + max(0.0, trub_loss_l))
+    trub_factor = max(0.80, min(1.08, actual_trub_eff / max(0.10, ref_trub_eff)))
+
+    combined_factor = lauter_factor * decoction_factor * trub_factor
+    predicted_eff = round(max(25.0, min(92.0, base_efficiency_pct * combined_factor)), 1)
+    effective_eff = predicted_eff if mode == "dynamic" else round(base_efficiency_pct, 1)
+
+    sparge_to_mash = (
+        round(water_balance.sparge_water_l / water_balance.mash_water_l, 2)
+        if water_balance.mash_water_l > 0.1
+        else 0.0
+    )
+
+    return DynamicEfficiencyResult(
+        mode=mode,
+        lauter_method=method,
+        base_efficiency_pct=round(base_efficiency_pct, 1),
+        predicted_efficiency_pct=predicted_eff,
+        effective_efficiency_pct=effective_eff,
+        lauter_efficiency_pct=round(actual_lauter * 100.0, 1),
+        ref_lauter_efficiency_pct=round(ref_lauter * 100.0, 1),
+        lauter_factor=round(lauter_factor, 4),
+        decoction_count=dec_count,
+        decoction_factor=round(decoction_factor, 4),
+        trub_factor=round(trub_factor, 4),
+        combined_factor=round(combined_factor, 4),
+        sparge_to_mash_ratio=sparge_to_mash,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Water Balance incl. Underlet Water (negative sparge water)
 # ---------------------------------------------------------------------------
 

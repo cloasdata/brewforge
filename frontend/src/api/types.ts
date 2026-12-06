@@ -2,6 +2,8 @@ export type BrewStatus = "geplant" | "brautag" | "gaerung" | "reifung" | "abgefu
 export type OgMode = "target_og" | "free_grain";
 export type IbuMode = "target_ibu" | "grams";
 export type IbuFormula = "tinseth" | "rager";
+export type EfficiencyMode = "manual" | "dynamic";
+export type LauterMethod = "fly_sparge" | "batch_sparge_1" | "batch_sparge_2" | "no_sparge";
 export type HopStage = "vorderwuerze" | "kochen" | "whirlpool" | "stopfen";
 export type MiscStage = "maischen" | "kochen" | "whirlpool" | "gaerung" | "abfuellung";
 export type MashStepType = "einmaischen" | "temperatur" | "infusion" | "dekoktion";
@@ -372,6 +374,7 @@ export interface Equipment {
   is_default: boolean;
   mash_efficiency_pct: number;
   mash_water_ratio_l_per_kg: number;
+  lauter_method: LauterMethod;
   evaporation_rate_l_per_h: number;
   trub_loss_l: number;
   underlet_water_l: number;
@@ -654,6 +657,23 @@ export interface VolumeTimelinePoint {
   actual_fill_height_cm?: number | null;
 }
 
+export interface EfficiencyModel {
+  mode: EfficiencyMode;
+  lauter_method: LauterMethod;
+  base_efficiency_pct: number;
+  predicted_efficiency_pct: number;
+  effective_efficiency_pct: number;
+  lauter_efficiency_pct: number;
+  ref_lauter_efficiency_pct: number;
+  lauter_factor: number;
+  decoction_count: number;
+  decoction_factor: number;
+  trub_factor: number;
+  combined_factor: number;
+  sparge_to_mash_ratio: number;
+  normalized_actual_base_efficiency_pct: number | null;
+}
+
 export interface BrewDayLiveSummary {
   expected_pre_boil_plato: number;
   effective_grain_kg: number;
@@ -698,6 +718,7 @@ export interface BrewCalculations {
   actual_attenuation_pct: number | null;
   actual_abv_pct: number | null;
   actual_efficiency_pct: number | null;
+  efficiency_model?: EfficiencyModel | null;
   brew_day_live?: BrewDayLiveSummary | null;
 
   malts: Array<{
@@ -857,6 +878,8 @@ export interface BrewableEntity {
   boil_time_min: number;
   mash_water_ratio_l_per_kg: number;
   mash_efficiency_pct: number;
+  efficiency_mode: EfficiencyMode;
+  lauter_method: LauterMethod;
   evaporation_rate_l_per_h: number;
   trub_loss_l: number;
   underlet_water_l: number;

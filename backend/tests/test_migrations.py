@@ -237,10 +237,13 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             eq = (await session.execute(select(Equipment))).scalar_one()
             assert eq.name == "Einkocher Prod"
             assert eq.mash_water_ratio_l_per_kg == pytest.approx(3.5)
+            assert eq.lauter_method == "fly_sparge"
             assert eq.boil_kettle_diameter_cm is None
 
             rec = (await session.execute(select(Recipe))).scalar_one()
             assert rec.name == "Mein Haus-Pils"
+            assert rec.efficiency_mode == "manual"
+            assert rec.lauter_method == "fly_sparge"
             assert rec.priming_agent == "haushaltszucker"
             assert rec.water_blend_ratio_pct == 0.0
             assert rec.water_description == ""
@@ -273,6 +276,8 @@ async def test_incremental_migration_preserves_existing_production_data(tmp_path
             assert brew.actual_mid_boil_plato is None
             assert brew.actual_boil_time_min is None
             assert brew.actual_top_up_water_l is None
+            assert brew.efficiency_mode == "manual"
+            assert brew.lauter_method == "fly_sparge"
 
             yeast = (await session.execute(select(Yeast))).scalar_one()
             assert yeast.name == "Saflager W-34/70"

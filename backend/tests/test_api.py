@@ -1284,3 +1284,130 @@ async def test_brew_day_actuals_mid_boil_correction_and_equipment_ratio_calibrat
     assert "actual_mid_boil_volume_l" not in pub
 
 
+@pytest.mark.asyncio
+async def test_dynamic_efficiency_mode_decoction_sparge_and_normalized_calibration(
+    client: AsyncTestClient,
+) -> None:
+    """Verify dynamic SHA responds to sparge ratio & decoction and normalizes brew-day calibration."""
+    eq = (
+        await client.post(
+            "/api/equipment",
+            json={
+                "name": "30L Dekoktions-Anlage",
+                "mash_efficiency_pct": 65.0,
+                "lauter_method": "fly_sparge",
+                "evaporation_rate_l_per_h": 5.5,
+                "boil_kettle_volume_l": 45.0,
+            },
+        )
+    ).json()
+    assert eq["lauter_method"] == "fly_sparge"
+
+    # 1. Create recipe on this equipment with double decoction & manual mode first
+    rec = (
+        await client.post(
+            "/api/recipes",
+            json={
+                "name": "Böhmisches Dekoktions-Pils",
+                "equipment_id": eq["id"],
+                "target_volume_l": 25.0,
+                "target_og_plato": 12.0,
+                "boil_time_min": 90,
+                "efficiency_mode": "manual",
+            },
+        )
+    ).json()
+    rec_manual = (
+        await client.patch(
+            f"/api/recipes/{rec['id']}",
+            json={
+                "malts": [
+                    {
+                        "name": "Pilsner Malz",
+                        "category": "Basismalz",
+                        "share_pct": 100.0,
+                        "amount_kg": 5.0,
+                        "color_ebc": 3.5,
+                        "extract_potential_pct": 80.0,
+                        "max_share_pct": 100.0,
+                        "price_per_kg": 2.5,
+                    }
+                ],
+                "mash_steps": [
+                    {"name": "Einmaischen", "step_type": "einmaischen", "temp_c": 55.0, "duration_min": 10},
+                    {
+                        "name": "1. Dickmaische",
+                        "step_type": "dekoktion",
+                        "temp_c": 63.0,
+                        "duration_min": 25,
+                        "decoction_form": "dickmaische",
+                        "decoction_boil_min": 15,
+                    },
+                    {
+                        "name": "2. Dickmaische",
+                        "step_type": "dekoktion",
+                        "temp_c": 72.0,
+                        "duration_min": 20,
+                        "decoction_form": "dickmaische",
+                        "decoction_boil_min": 15,
+                    },
+                ],
+            },
+        )
+    ).json()
+    manual_grain = rec_manual["calculations"]["total_grain_kg"]
+    em_manual = rec_manual["calculations"]["efficiency_model"]
+    assert em_manual["mode"] == "manual"
+    assert em_manual["decoction_count"] == 2
+    assert em_manual["predicted_efficiency_pct"] > 68.0
+    assert em_manual["effective_efficiency_pct"] == 65.0
+
+    # 2. Switch to dynamic mode -> effective SHA increases and required grain bill drops!
+    rec_dyn = (
+        await client.patch(
+            f"/api/recipes/{rec['id']}",
+            json={"efficiency_mode": "dynamic"},
+        )
+    ).json()
+    em_dyn = rec_dyn["calculations"]["efficiency_model"]
+    assert em_dyn["mode"] == "dynamic"
+    assert em_dyn["effective_efficiency_pct"] > 68.0
+    assert rec_dyn["calculations"]["total_grain_kg"] < manual_grain
+
+    # 3. Switch lautering method to no_sparge -> effective SHA drops dramatically
+    rec_no_sparge = (
+        await client.patch(
+            f"/api/recipes/{rec['id']}",
+            json={"lauter_method": "no_sparge"},
+        )
+    ).json()
+    assert (
+        rec_no_sparge["calculations"]["efficiency_model"]["effective_efficiency_pct"]
+        < em_dyn["effective_efficiency_pct"] - 10.0
+    )
+
+    # Restore fly_sparge and create a brew to verify normalized base SHA calibration
+    await client.patch(f"/api/recipes/{rec['id']}", json={"lauter_method": "fly_sparge"})
+    brew = (
+        await client.post(
+            f"/api/recipes/{rec['id']}/create-brew",
+            json={"name": "Dekoktions-Sud #1"},
+        )
+    ).json()
+    assert brew["efficiency_mode"] == "dynamic"
+    assert brew["lauter_method"] == "fly_sparge"
+
+    logged = (
+        await client.patch(
+            f"/api/brews/{brew['id']}",
+            json={"measured_post_boil_volume_l": 25.0, "measured_og_plato": 12.6},
+        )
+    ).json()
+    actual_sha = logged["calculations"]["actual_efficiency_pct"]
+    norm_base_sha = logged["calculations"]["efficiency_model"]["normalized_actual_base_efficiency_pct"]
+    assert actual_sha is not None and norm_base_sha is not None
+    # Process factor (> 1.0) is cleanly factored out when normalizing back to equipment baseline
+    assert norm_base_sha < actual_sha
+
+
+

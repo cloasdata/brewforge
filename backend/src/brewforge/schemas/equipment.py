@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 EnergySource = Literal["strom", "fluessiggas", "festbrennstoff"]
+LauterMethod = Literal["fly_sparge", "batch_sparge_1", "batch_sparge_2", "no_sparge"]
 
 
 class EquipmentBase(BaseModel):
@@ -13,6 +14,7 @@ class EquipmentBase(BaseModel):
     is_default: bool = False
     mash_efficiency_pct: float = Field(default=65.0, ge=20.0, le=100.0)
     mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
+    lauter_method: LauterMethod = "fly_sparge"
     evaporation_rate_l_per_h: float = Field(default=3.0, ge=0.0, le=50.0)
     trub_loss_l: float = Field(default=1.5, ge=0.0, le=50.0)
     underlet_water_l: float = Field(default=0.0, ge=0.0, le=500.0)
@@ -42,6 +44,7 @@ class EquipmentUpdate(BaseModel):
     is_default: bool | None = None
     mash_efficiency_pct: float | None = Field(default=None, ge=20.0, le=100.0)
     mash_water_ratio_l_per_kg: float | None = Field(default=None, ge=1.5, le=10.0)
+    lauter_method: LauterMethod | None = None
     evaporation_rate_l_per_h: float | None = Field(default=None, ge=0.0, le=50.0)
     trub_loss_l: float | None = Field(default=None, ge=0.0, le=50.0)
     underlet_water_l: float | None = Field(default=None, ge=0.0, le=500.0)

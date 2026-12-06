@@ -147,6 +147,12 @@ async def create_recipe(session: AsyncSession, payload: RecipeCreate) -> Recipe:
             else eq.mash_water_ratio_l_per_kg
         ),
         mash_efficiency_pct=eq.mash_efficiency_pct if eq else 65.0,
+        efficiency_mode=payload.efficiency_mode,
+        lauter_method=(
+            payload.lauter_method
+            if "lauter_method" in payload.model_fields_set or eq is None
+            else eq.lauter_method
+        ),
         evaporation_rate_l_per_h=eq.evaporation_rate_l_per_h if eq else 3.0,
         trub_loss_l=eq.trub_loss_l if eq else 1.5,
         underlet_water_l=eq.underlet_water_l if eq else 0.0,
@@ -216,6 +222,7 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, payload: RecipeUp
         if new_eq:
             update_data.setdefault("mash_water_ratio_l_per_kg", new_eq.mash_water_ratio_l_per_kg)
             update_data.setdefault("mash_efficiency_pct", new_eq.mash_efficiency_pct)
+            update_data.setdefault("lauter_method", new_eq.lauter_method)
             update_data.setdefault("evaporation_rate_l_per_h", new_eq.evaporation_rate_l_per_h)
             update_data.setdefault("trub_loss_l", new_eq.trub_loss_l)
             update_data.setdefault("underlet_water_l", new_eq.underlet_water_l)
@@ -383,6 +390,8 @@ async def clone_recipe(session: AsyncSession, source: Recipe) -> Recipe:
         boil_time_min=source.boil_time_min,
         mash_water_ratio_l_per_kg=source.mash_water_ratio_l_per_kg,
         mash_efficiency_pct=source.mash_efficiency_pct,
+        efficiency_mode=source.efficiency_mode,
+        lauter_method=source.lauter_method,
         evaporation_rate_l_per_h=source.evaporation_rate_l_per_h,
         trub_loss_l=source.trub_loss_l,
         underlet_water_l=source.underlet_water_l,
@@ -562,6 +571,12 @@ async def create_brew_from_recipe(
             else recipe.mash_water_ratio_l_per_kg
         ),
         mash_efficiency_pct=eq.mash_efficiency_pct if eq else recipe.mash_efficiency_pct,
+        efficiency_mode=recipe.efficiency_mode,
+        lauter_method=(
+            eq.lauter_method
+            if eq is not None and req.equipment_id is not None and req.equipment_id != recipe.equipment_id
+            else recipe.lauter_method
+        ),
         evaporation_rate_l_per_h=eq.evaporation_rate_l_per_h if eq else recipe.evaporation_rate_l_per_h,
         trub_loss_l=eq.trub_loss_l if eq else recipe.trub_loss_l,
         underlet_water_l=eq.underlet_water_l if eq else recipe.underlet_water_l,
@@ -717,6 +732,8 @@ def export_recipe_dict(recipe: Recipe) -> dict[str, Any]:
             "boil_time_min": recipe.boil_time_min,
             "mash_water_ratio_l_per_kg": recipe.mash_water_ratio_l_per_kg,
             "mash_efficiency_pct": recipe.mash_efficiency_pct,
+            "efficiency_mode": recipe.efficiency_mode,
+            "lauter_method": recipe.lauter_method,
             "evaporation_rate_l_per_h": recipe.evaporation_rate_l_per_h,
             "trub_loss_l": recipe.trub_loss_l,
             "underlet_water_l": recipe.underlet_water_l,
@@ -888,6 +905,8 @@ async def import_recipe_dict(session: AsyncSession, payload: dict[str, Any]) -> 
         boil_time_min=int(raw.get("boil_time_min", 60)),
         mash_water_ratio_l_per_kg=float(raw.get("mash_water_ratio_l_per_kg", 3.5)),
         mash_efficiency_pct=float(raw.get("mash_efficiency_pct", eq.mash_efficiency_pct if eq else 65.0)),
+        efficiency_mode=str(raw.get("efficiency_mode", "manual")),
+        lauter_method=str(raw.get("lauter_method", eq.lauter_method if eq else "fly_sparge")),
         evaporation_rate_l_per_h=float(
             raw.get("evaporation_rate_l_per_h", eq.evaporation_rate_l_per_h if eq else 3.0)
         ),

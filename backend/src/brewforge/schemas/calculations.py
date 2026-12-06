@@ -118,6 +118,25 @@ class WaterBalanceSchema(BaseModel):
     mash_thickness_status: Literal["thick", "optimal", "thin"] = "optimal"
 
 
+class EfficiencyModelSchema(BaseModel):
+    """Transparent process-based brewhouse efficiency model (lauter ratio, decoction & trub)."""
+
+    mode: Literal["manual", "dynamic"] = "manual"
+    lauter_method: Literal["fly_sparge", "batch_sparge_1", "batch_sparge_2", "no_sparge"] = "fly_sparge"
+    base_efficiency_pct: float
+    predicted_efficiency_pct: float
+    effective_efficiency_pct: float
+    lauter_efficiency_pct: float
+    ref_lauter_efficiency_pct: float
+    lauter_factor: float
+    decoction_count: int = 0
+    decoction_factor: float = 1.0
+    trub_factor: float = 1.0
+    combined_factor: float = 1.0
+    sparge_to_mash_ratio: float = 0.0
+    normalized_actual_base_efficiency_pct: float | None = None
+
+
 class BrewDayLiveSummarySchema(BaseModel):
     """Live brew-day actuals vs. targets, mid-boil evaporation & mid-brew corrections."""
 
@@ -266,6 +285,7 @@ class BrewCalculationsSchema(BaseModel):
     actual_attenuation_pct: float | None = None
     actual_abv_pct: float | None = None
     actual_efficiency_pct: float | None = None
+    efficiency_model: EfficiencyModelSchema | None = None
     brew_day_live: BrewDayLiveSummarySchema | None = None
 
     malts: list[MaltCalculationItem]

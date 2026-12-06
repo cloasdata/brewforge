@@ -52,6 +52,10 @@ class Recipe(TimestampMixin, Base):
     boil_time_min: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
     mash_water_ratio_l_per_kg: Mapped[float] = mapped_column(Float, nullable=False, default=3.5)
     mash_efficiency_pct: Mapped[float] = mapped_column(Float, nullable=False, default=65.0)
+    # Efficiency mode: manual (fixed mash_efficiency_pct) | dynamic (process-adjusted SHA)
+    efficiency_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    # Lautering method: fly_sparge | batch_sparge_1 | batch_sparge_2 | no_sparge
+    lauter_method: Mapped[str] = mapped_column(String(24), nullable=False, default="fly_sparge")
     evaporation_rate_l_per_h: Mapped[float] = mapped_column(Float, nullable=False, default=3.0)
     trub_loss_l: Mapped[float] = mapped_column(Float, nullable=False, default=1.5)
     underlet_water_l: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

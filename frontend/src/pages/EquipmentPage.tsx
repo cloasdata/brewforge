@@ -6,7 +6,7 @@ import {
   useEquipment,
   useUpdateEquipment,
 } from "../api/hooks";
-import type { EnergySource, Equipment } from "../api/types";
+import type { EnergySource, Equipment, LauterMethod } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../context/I18nContext";
 import { formatNum } from "../utils/brewing";
@@ -23,6 +23,7 @@ const EMPTY_EQ = {
   is_default: false,
   mash_efficiency_pct: 65,
   mash_water_ratio_l_per_kg: 3.5,
+  lauter_method: "fly_sparge" as LauterMethod,
   evaporation_rate_l_per_h: 3.0,
   trub_loss_l: 1.5,
   underlet_water_l: 0.0,
@@ -71,6 +72,7 @@ export function EquipmentPage() {
       is_default: eq.is_default,
       mash_efficiency_pct: eq.mash_efficiency_pct,
       mash_water_ratio_l_per_kg: eq.mash_water_ratio_l_per_kg ?? 3.5,
+      lauter_method: eq.lauter_method ?? "fly_sparge",
       evaporation_rate_l_per_h: eq.evaporation_rate_l_per_h,
       trub_loss_l: eq.trub_loss_l,
       underlet_water_l: eq.underlet_water_l,
@@ -91,6 +93,13 @@ export function EquipmentPage() {
       notes: eq.notes,
     });
     setModalOpen(true);
+  };
+
+  const lauterLabel = (m: LauterMethod | string | undefined) => {
+    if (m === "batch_sparge_1") return tr("Batch Sparge (1×)", "Batch Sparge (1×)");
+    if (m === "batch_sparge_2") return tr("Batch Sparge (2×)", "Batch Sparge (2×)");
+    if (m === "no_sparge") return tr("No-Sparge / BIAB", "No-Sparge / BIAB");
+    return tr("Überschwänzen (Fly)", "Fly Sparge");
   };
 
   const handleEnergySourceChange = (nextSource: EnergySource) => {
@@ -211,6 +220,14 @@ export function EquipmentPage() {
                     </div>
                     <div className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">
                       1 : {formatNum(eq.mash_water_ratio_l_per_kg ?? 3.5, 1)} L/kg
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-stone-500 dark:text-stone-400">
+                      {tr("Läuterverfahren", "Lautering")}
+                    </div>
+                    <div className="font-semibold text-stone-800 dark:text-stone-200">
+                      {lauterLabel(eq.lauter_method)}
                     </div>
                   </div>
                   <div>
@@ -407,6 +424,34 @@ export function EquipmentPage() {
               />
             </Field>
           </div>
+
+          <Field
+            label={tr("Standard-Läuterverfahren", "Default Lautering Method")}
+            hint={tr(
+              "Steuert das dynamische Ausbeute-Modell für Nachguss- & Auswascheffekte",
+              "Drives the dynamic efficiency model for sparge & rinse behavior"
+            )}
+          >
+            <Select
+              value={form.lauter_method}
+              onChange={(e) =>
+                setForm({ ...form, lauter_method: e.target.value as LauterMethod })
+              }
+            >
+              <option value="fly_sparge">
+                {tr("Kontinuierlich / Überschwänzen (Fly Sparge)", "Continuous / Fly Sparge")}
+              </option>
+              <option value="batch_sparge_1">
+                {tr("Batch Sparge (1× Nachguss)", "Batch Sparge (1× rinse)")}
+              </option>
+              <option value="batch_sparge_2">
+                {tr("Batch Sparge (2× Nachguss)", "Batch Sparge (2× rinses)")}
+              </option>
+              <option value="no_sparge">
+                {tr("No-Sparge / BIAB (ohne Nachguss)", "No-Sparge / BIAB")}
+              </option>
+            </Select>
+          </Field>
 
           <div className="grid grid-cols-3 gap-3">
             <Field

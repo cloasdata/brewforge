@@ -57,6 +57,8 @@ function serializeRecipePayload(d: RecipeDetail) {
     boil_time_min: d.boil_time_min,
     mash_water_ratio_l_per_kg: d.mash_water_ratio_l_per_kg,
     mash_efficiency_pct: d.mash_efficiency_pct,
+    efficiency_mode: d.efficiency_mode,
+    lauter_method: d.lauter_method,
     evaporation_rate_l_per_h: d.evaporation_rate_l_per_h,
     trub_loss_l: d.trub_loss_l,
     underlet_water_l: d.underlet_water_l,

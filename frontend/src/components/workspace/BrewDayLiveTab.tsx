@@ -71,6 +71,7 @@ export function BrewDayLiveTab({
   const calc = draft.calculations;
   const wb = calc.water_balance;
   const live = calc.brew_day_live;
+  const effModel = calc.efficiency_model;
 
   // Equipment geometry for inline cm <-> L conversions
   const kettleDia = equipment?.boil_kettle_diameter_cm ?? null;
@@ -359,7 +360,9 @@ export function BrewDayLiveTab({
     if (!equipment) return;
     const payload: Record<string, number> = {};
     if (calSha && calc.actual_efficiency_pct !== null) {
-      payload.mash_efficiency_pct = Number(calc.actual_efficiency_pct.toFixed(1));
+      const targetBaseSha =
+        effModel?.normalized_actual_base_efficiency_pct ?? calc.actual_efficiency_pct;
+      payload.mash_efficiency_pct = Number(targetBaseSha.toFixed(1));
     }
     if (calEvap && live?.measured_evaporation_rate_l_per_h != null) {
       payload.evaporation_rate_l_per_h = Number(live.measured_evaporation_rate_l_per_h.toFixed(1));
@@ -477,7 +480,10 @@ export function BrewDayLiveTab({
           value={
             calc.actual_efficiency_pct !== null ? `${formatNum(calc.actual_efficiency_pct, 1)} %` : "–"
           }
-          sub={`${tr("Ziel", "Target")}: ${formatNum(draft.mash_efficiency_pct, 1)} %${
+          sub={`${tr("Ziel", "Target")}: ${formatNum(
+            effModel?.effective_efficiency_pct ?? draft.mash_efficiency_pct,
+            1
+          )} %${draft.efficiency_mode === "dynamic" ? ` (${tr("dyn.", "dyn.")})` : ""}${
             live && live.grain_delta_kg !== 0
               ? ` · ${formatNum(live.effective_grain_kg, 2)} kg`
               : ""
@@ -1137,25 +1143,48 @@ export function BrewDayLiveTab({
                 </div>
 
                 <div className="space-y-1.5 text-xs tabular-nums">
-                  {calc.actual_efficiency_pct !== null && (
-                    <label className="flex items-center justify-between gap-2 rounded-lg bg-white/85 dark:bg-stone-900/80 px-3 py-2 cursor-pointer">
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={calSha}
-                          onChange={(e) => setCalSha(e.target.checked)}
-                          className="accent-amber-600"
-                        />
-                        <span className="font-medium">{tr("Sudhausausbeute", "Brewhouse Efficiency")}</span>
-                      </span>
-                      <span>
-                        <span className="text-stone-400">{formatNum(equipment.mash_efficiency_pct, 1)} %</span> →{" "}
-                        <strong className="text-amber-800 dark:text-amber-300">
-                          {formatNum(calc.actual_efficiency_pct, 1)} %
-                        </strong>
-                      </span>
-                    </label>
-                  )}
+                  {calc.actual_efficiency_pct !== null && (() => {
+                    const normBase =
+                      effModel?.normalized_actual_base_efficiency_pct ?? calc.actual_efficiency_pct;
+                    const hasProcFactor =
+                      effModel != null && Math.abs(effModel.combined_factor - 1) >= 0.01;
+                    return (
+                      <label className="flex flex-col gap-1 rounded-lg bg-white/85 dark:bg-stone-900/80 px-3 py-2 cursor-pointer">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={calSha}
+                              onChange={(e) => setCalSha(e.target.checked)}
+                              className="accent-amber-600"
+                            />
+                            <span className="font-medium">
+                              {hasProcFactor
+                                ? tr("Normierte Anlagen-Basis-SHA", "Normalized Base Equipment Eff.")
+                                : tr("Sudhausausbeute", "Brewhouse Efficiency")}
+                            </span>
+                          </span>
+                          <span>
+                            <span className="text-stone-400">
+                              {formatNum(equipment.mash_efficiency_pct, 1)} %
+                            </span>{" "}
+                            →{" "}
+                            <strong className="text-amber-800 dark:text-amber-300">
+                              {formatNum(normBase, 1)} %
+                            </strong>
+                          </span>
+                        </div>
+                        {hasProcFactor && effModel && (
+                          <div className="pl-6 text-[11px] text-stone-500 dark:text-stone-400">
+                            {tr(
+                              `Gemessene Sud-SHA ${formatNum(calc.actual_efficiency_pct, 1)} % ÷ Verfahrensfaktor ×${formatNum(effModel.combined_factor, 2)} (Läutern${effModel.decoction_count > 0 ? " + Dekoktion" : ""}) herausgerechnet`,
+                              `Measured brew SHA ${formatNum(calc.actual_efficiency_pct, 1)}% ÷ process factor ×${formatNum(effModel.combined_factor, 2)} (lautering${effModel.decoction_count > 0 ? " + decoction" : ""}) normalized`
+                            )}
+                          </div>
+                        )}
+                      </label>
+                    );
+                  })()}
                   {live?.measured_evaporation_rate_l_per_h != null && (
                     <label className="flex items-center justify-between gap-2 rounded-lg bg-white/85 dark:bg-stone-900/80 px-3 py-2 cursor-pointer">
                       <span className="flex items-center gap-2">

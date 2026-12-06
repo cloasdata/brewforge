@@ -3,10 +3,12 @@ import { GripVertical, Plus, Sparkles, Thermometer, Trash2 } from "lucide-react"
 import { useEquipment, useHops, useMalts, useMiscIngredients, useYeasts } from "../../api/hooks";
 import type {
   BrewableEntity,
+  EfficiencyMode,
   HopItem,
   HopStage,
   IbuFormula,
   IbuMode,
+  LauterMethod,
   MaltItem,
   MiscItem,
   MiscStage,
@@ -347,7 +349,18 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                   }
                 />
               </Field>
-              <Field label={tr("Sudhausausbeute (%)", "Efficiency (%)")}>
+              <Field
+                label={
+                  draft.efficiency_mode === "dynamic"
+                    ? tr("Basis-SHA Anlage (%)", "Base Equipment Eff. (%)")
+                    : tr("Sudhausausbeute (%)", "Efficiency (%)")
+                }
+                hint={
+                  draft.efficiency_mode === "dynamic" && calc.efficiency_model
+                    ? `${tr("Effektiv", "Effective")}: ${formatNum(calc.efficiency_model.effective_efficiency_pct, 1)} %`
+                    : undefined
+                }
+              >
                 <Input
                   type="number"
                   step="0.5"
@@ -410,6 +423,7 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                         equipment_id: sel.id,
                         mash_water_ratio_l_per_kg: sel.mash_water_ratio_l_per_kg,
                         mash_efficiency_pct: sel.mash_efficiency_pct,
+                        lauter_method: sel.lauter_method ?? "fly_sparge",
                         evaporation_rate_l_per_h: sel.evaporation_rate_l_per_h,
                         trub_loss_l: sel.trub_loss_l,
                         underlet_water_l: sel.underlet_water_l,
@@ -433,6 +447,146 @@ export function RecipeEditorTab<T extends BrewableEntity>({
                 </Select>
               </Field>
             </div>
+
+            {/* Process-Based Dynamic Efficiency Model Panel */}
+            {calc.efficiency_model && (() => {
+              const em = calc.efficiency_model;
+              const diffPct = em.predicted_efficiency_pct - em.base_efficiency_pct;
+              const pctDelta = (factor: number) => {
+                const p = (factor - 1) * 100;
+                return `${p >= 0 ? "+" : ""}${formatNum(p, 1)} %`;
+              };
+              return (
+                <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/45 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-stone-800 dark:text-stone-200">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                      {tr(
+                        "Verfahrensabhängige Sudhausausbeute (Nachguss & Dekoktion)",
+                        "Process-Adjusted Brewhouse Efficiency (Sparge & Decoction)"
+                      )}
+                    </div>
+                    <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 p-0.5 text-xs">
+                      {(["manual", "dynamic"] as EfficiencyMode[]).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() =>
+                            onChange({ efficiency_mode: mode } as Partial<T>)
+                          }
+                          className={`rounded-md px-2.5 py-1 font-medium cursor-pointer disabled:cursor-not-allowed transition-colors ${
+                            (draft.efficiency_mode ?? "manual") === mode
+                              ? "bg-[var(--bf-primary)] text-[var(--bf-primary-fg)]"
+                              : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
+                          }`}
+                        >
+                          {mode === "manual"
+                            ? tr("Manuell", "Manual")
+                            : tr("Dynamisch", "Dynamic")}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                    <div className="md:col-span-4">
+                      <Field label={tr("Läuterverfahren", "Lautering Method")}>
+                        <Select
+                          disabled={readOnly}
+                          value={draft.lauter_method ?? "fly_sparge"}
+                          onChange={(e) =>
+                            onChange({
+                              lauter_method: e.target.value as LauterMethod,
+                            } as Partial<T>)
+                          }
+                        >
+                          <option value="fly_sparge">
+                            {tr("Überschwänzen (Fly Sparge)", "Continuous / Fly Sparge")}
+                          </option>
+                          <option value="batch_sparge_1">
+                            {tr("Batch Sparge (1× Nachguss)", "Batch Sparge (1× rinse)")}
+                          </option>
+                          <option value="batch_sparge_2">
+                            {tr("Batch Sparge (2× Nachguss)", "Batch Sparge (2× rinses)")}
+                          </option>
+                          <option value="no_sparge">
+                            {tr("No-Sparge / BIAB", "No-Sparge / BIAB")}
+                          </option>
+                        </Select>
+                      </Field>
+                    </div>
+
+                    <div className="md:col-span-8 flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                      <span className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5">
+                        <span className="text-stone-400">{tr("Basis", "Base")}:</span>{" "}
+                        <strong>{formatNum(em.base_efficiency_pct, 1)} %</strong>
+                      </span>
+                      <span className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5">
+                        <span className="text-stone-400">
+                          {tr("Läutern", "Lauter")} (η {formatNum(em.lauter_efficiency_pct, 0)} % · NG:HG{" "}
+                          {formatNum(em.sparge_to_mash_ratio, 2)}):
+                        </span>{" "}
+                        <strong
+                          className={
+                            em.lauter_factor >= 1.005
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : em.lauter_factor <= 0.995
+                                ? "text-amber-700 dark:text-amber-400"
+                                : ""
+                          }
+                        >
+                          {pctDelta(em.lauter_factor)}
+                        </strong>
+                      </span>
+                      {em.decoction_count > 0 && (
+                        <span className="rounded-lg border border-orange-200 dark:border-orange-800/80 bg-orange-50/70 dark:bg-orange-950/30 px-2.5 py-1.5 text-orange-900 dark:text-orange-200">
+                          {tr("Dekoktion", "Decoction")} ({em.decoction_count}×):{" "}
+                          <strong>{pctDelta(em.decoction_factor)}</strong>
+                        </span>
+                      )}
+                      {Math.abs(em.trub_factor - 1) >= 0.008 && (
+                        <span className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5">
+                          <span className="text-stone-400">{tr("Trub", "Trub")}:</span>{" "}
+                          <strong>{pctDelta(em.trub_factor)}</strong>
+                        </span>
+                      )}
+                      <span className="ml-auto rounded-lg bg-amber-100/90 dark:bg-amber-950/70 border border-amber-300/80 dark:border-amber-800 px-3 py-1.5 font-bold text-amber-950 dark:text-amber-200">
+                        {draft.efficiency_mode === "dynamic"
+                          ? tr("Aktiv", "Active")
+                          : tr("Prognose", "Predicted")}
+                        : {formatNum(em.predicted_efficiency_pct, 1)} %
+                        {Math.abs(diffPct) >= 0.2
+                          ? ` (${diffPct > 0 ? "+" : ""}${formatNum(diffPct, 1)} %-Pkt.)`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+
+                  {!readOnly &&
+                    (draft.efficiency_mode ?? "manual") === "manual" &&
+                    Math.abs(diffPct) >= 1.0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400 pt-0.5">
+                        <span>
+                          {tr(
+                            `Durch dein Nachguss-Verhältnis${em.decoction_count > 0 ? " & Dekoktion" : ""} weicht die erwartete SHA um ${diffPct > 0 ? "+" : ""}${formatNum(diffPct, 1)} %-Pkt. von der Basis-SHA ab.`,
+                            `Based on your sparge ratio${em.decoction_count > 0 ? " & decoction" : ""}, expected efficiency differs by ${diffPct > 0 ? "+" : ""}${formatNum(diffPct, 1)} pts from base SHA.`
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({ efficiency_mode: "dynamic" } as Partial<T>)
+                          }
+                          className="rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+                        >
+                          {tr("Dynamische SHA aktivieren", "Enable Dynamic SHA")}
+                        </button>
+                      </div>
+                    )}
+                </div>
+              );
+            })()}
 
             {/* Carbonation Target & Method directly in Recipe / Brew */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 p-3.5 items-end">

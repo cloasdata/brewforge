@@ -7,10 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from brewforge.schemas.calculations import BrewCalculationsSchema
 from brewforge.schemas.recipe import (
+    EfficiencyMode,
     HopItemInput,
     HopItemRead,
     IbuFormula,
     IbuMode,
+    LauterMethod,
     MaltItemInput,
     MaltItemRead,
     MashStepInput,
@@ -66,6 +68,8 @@ class BrewCreate(BaseModel):
     target_ibu: float = Field(default=28.0, ge=0.0, le=200.0)
     boil_time_min: int = Field(default=60, ge=0, le=240)
     mash_water_ratio_l_per_kg: float = Field(default=3.5, ge=1.5, le=10.0)
+    efficiency_mode: EfficiencyMode = "manual"
+    lauter_method: LauterMethod = "fly_sparge"
     target_co2_g_l: float = Field(default=5.0, ge=1.0, le=10.0)
     priming_agent: PrimingAgent = "haushaltszucker"
     fermentation_days: int | None = Field(default=None, ge=1, le=365)
@@ -106,6 +110,8 @@ class BrewUpdate(BaseModel):
     boil_time_min: int | None = Field(default=None, ge=0, le=240)
     mash_water_ratio_l_per_kg: float | None = Field(default=None, ge=1.5, le=10.0)
     mash_efficiency_pct: float | None = Field(default=None, ge=20.0, le=100.0)
+    efficiency_mode: EfficiencyMode | None = None
+    lauter_method: LauterMethod | None = None
     evaporation_rate_l_per_h: float | None = Field(default=None, ge=0.0, le=50.0)
     trub_loss_l: float | None = Field(default=None, ge=0.0, le=50.0)
     underlet_water_l: float | None = Field(default=None, ge=0.0, le=500.0)
@@ -229,6 +235,8 @@ class BrewDetailRead(BaseModel):
     boil_time_min: int
     mash_water_ratio_l_per_kg: float
     mash_efficiency_pct: float
+    efficiency_mode: EfficiencyMode = "manual"
+    lauter_method: LauterMethod = "fly_sparge"
     evaporation_rate_l_per_h: float
     trub_loss_l: float
     underlet_water_l: float
